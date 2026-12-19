@@ -10,7 +10,7 @@ Statuses: Pending, In progress, Implemented, Tested, Blocked, Deployed. Evidence
 | Atanu | Geospatial providers | Pending | Interface only |
 | Scientific validation | Empirical experiments | Pending | No metrics |
 | AWS infrastructure | CDK core stack | Tested | TypeScript check and CDK synth passed; Docker daemon unavailable, no deployment |
-| Integration | Backend and infrastructure into integration branch | In progress | Soumik branch CI passed; integration verification pending |
+| Integration | Backend and infrastructure into integration branch | Tested | Merge 909098e; 13 backend/provider tests, lint, OpenAPI, frontend build and CDK synth passed locally; frontend result flow and geo adapter pending |
 | Deployment | AWS release | Pending | Not deployed |
 | Demo and submission | Demo assets | Pending | Not started |
 
