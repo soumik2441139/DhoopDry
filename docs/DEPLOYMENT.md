@@ -12,13 +12,13 @@ python scripts/smoke_lambda.py
 docker stop dhoopdry-rie
 ```
 
-Soumik needs to restore an authorized AWS CLI profile. For IAM Identity Center, use the organization's start URL and approved account/role with `aws configure sso --profile dhoopdry-staging` then `aws sso login --profile dhoopdry-staging`. Confirm the resulting account ID before setting it below. The CI alternative uses a GitHub staging environment with an approved OIDC role, `DHOOPDRY_AWS_ACCOUNT`, and any browser origins in `DHOOPDRY_ALLOWED_ORIGINS`.
+The local `default` AWS CLI profile reported account `379795357351`. Confirm that account before creating resources. Use the profile with authorized access. For an IAM Identity Center profile, configure and authenticate it with `aws configure sso --profile dhoopdry-staging` and `aws sso login --profile dhoopdry-staging`. The CI route uses the staging environment, an approved OIDC role, `DHOOPDRY_AWS_ACCOUNT` and `DHOOPDRY_ALLOWED_ORIGINS`.
 
 ```powershell
-$env:AWS_PROFILE = 'dhoopdry-staging'
+$env:AWS_PROFILE = 'default'
 $env:DHOOPDRY_AWS_REGION = 'ap-south-1'
 $env:BUILDX_NO_DEFAULT_ATTESTATIONS = '1'
-$expectedAccount = '<approved-account-id>'
+$expectedAccount = '379795357351'
 $actualAccount = aws sts get-caller-identity --profile $env:AWS_PROFILE --query Account --output text
 if ($LASTEXITCODE -or $actualAccount -ne $expectedAccount) { throw 'AWS account verification failed' }
 Set-Location infrastructure
