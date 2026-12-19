@@ -7,3 +7,7 @@ SkyScan stores directional geometry and provenance without the submitted coordin
 Runtime AWS permissions target the resources used by the API. Stage configuration must supply the approved origins. Production mode requires both DynamoDB tables and surfaces storage failures. Empty CORS configuration allows server-side smoke tests and same-origin use. Gateway-generated errors, account IAM, dependency audit and sustained abuse testing remain release checks. See [pending validation](PENDING_VALIDATION.md).
 
 The first staging digest had 27 high OS findings. The patched digest returned zero OS findings in a completed ECR Basic scan. The public frontend uses a time-limited, referrer-restricted Maps key and the backend accepts only its exact origin for cross-origin browser requests. Application dependencies and final security acceptance remain pending. [ECR triage](ECR_TRIAGE.md)
+
+## CDK execution-role remediation
+
+The existing CloudFormation role still has administrator access. The [approval package](security/CDK_REMEDIATION_PLAN.md) proposes a stack-scoped MFA deployment identity, a dedicated CloudFormation execution role and a separate [migration and rollback procedure](security/MIGRATION_ROLLBACK.md). Preparation is read-only. Live service-role binding, effective permissions and recovery access must be verified before reducing existing administrator access.

@@ -18,6 +18,7 @@ Statuses: Pending, In progress, Implemented, Tested, Blocked, Deployed. Evidence
 | Deployment | AWS backend staging | Deployed | Mumbai `DhoopDryCore` runs the patched `a2f05c9` image and exact Amplify CORS. Live forecast, cache, profile and structured error smoke passed |
 | Deployment | AWS frontend staging | Deployed | [Amplify](https://staging.dqfbmvkz2zy41.amplifyapp.com), restricted Amazon Location map tiles and a fixture-free build |
 | Security | OS container patch | Tested | ECR Basic reported zero findings on the replacement digest. Application dependency review remains pending |
+| Security | CDK least-privilege remediation | Prepared | Read-only [approval package](docs/security/CDK_REMEDIATION_PLAN.md) and [rollback runbook](docs/security/MIGRATION_ROLLBACK.md). AWS role creation, stack rebinding and legacy access changes await explicit approval |
 | Demo and submission | Demo assets | Pending | Not started |
 
 December 20 checks are listed in [Pending validation](docs/PENDING_VALIDATION.md).
