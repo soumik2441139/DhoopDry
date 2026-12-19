@@ -14,7 +14,6 @@ from starlette.concurrency import run_in_threadpool
 
 from app.cache.aws import CacheStorageError, DynamoWeatherCache
 from app.core.profiles import ProfileStorageError, repository_from_environment
-from app.drying.engine import analyze as analyze_spots
 from app.horizon.engine import angle_at, profile, sky_view_factor
 from app.schemas.generated import (
     AnalysisRequest,
@@ -200,9 +199,16 @@ async def analyze(request: Request, body: AnalysisRequest):
     forecast, cache_status = await app.state.weather.forecast(body.location, body.forecast_hours)
     app.state.last_weather_success = datetime.now(UTC)
     try:
-        return analyze_spots(body, forecast, cache_status)
+        return await run_in_threadpool(compute_analysis, body, forecast, cache_status)
     except (ValueError, ValidationError):
         return failure(request, "missing_weather_data", "Insufficient data for a daylight recommendation", 503)
+
+
+def compute_analysis(body: AnalysisRequest, forecast: WeatherForecast, cache_status: str) -> AnalysisResult:
+    # Keep pvlib and its numerical dependencies off the health and weather startup path.
+    from app.drying.engine import analyze as analyze_spots
+
+    return analyze_spots(body, forecast, cache_status)
 
 
 @app.get("/api/v1/jobs/{job_id}")
