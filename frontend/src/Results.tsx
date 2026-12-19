@@ -151,7 +151,7 @@ export function Results({
             aria-pressed={s === spot}
             onClick={() => pick(s.spot_id)}
           >
-            {names[s.spot_id] || s.spot_id} ·{" "}
+            {names[s.spot_id] || s.spot_id} · score{" "}
             {s.relative_opportunity_score?.toFixed(2) ?? "Unavailable"}
           </button>
         ))}
@@ -195,6 +195,7 @@ export function Results({
           <input
             type="range"
             aria-label="Forecast hour"
+            aria-valuetext={date(new Date(times[index]).toISOString())}
             min={0}
             max={times.length - 1}
             value={index}

@@ -95,6 +95,19 @@ function App() {
       { timeout: 10000 },
     );
   }
+  useEffect(() => {
+    if (busy !== "Checking sunlight and weather…") return;
+    const timer = window.setTimeout(
+      () =>
+        status((current) =>
+          current === "Checking sunlight and weather…"
+            ? "Still checking the forecast. The first request can take a little longer."
+            : current,
+        ),
+      8000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [busy]);
   const chosen = spots.filter((s) => ids.includes(s.id));
   async function run() {
     reset();

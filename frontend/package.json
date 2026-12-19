@@ -10,7 +10,8 @@
     "contract:generate": "openapi-typescript ../contracts/v1/openapi.yaml -o src/types/api.generated.ts",
     "contract:check": "npm run contract:generate && git diff --exit-code -- src/types/api.generated.ts",
     "lint": "eslint src tests",
-    "test": "playwright test"
+    "test": "playwright test",
+    "build:staging": "tsc -b && vite build --mode staging"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",
