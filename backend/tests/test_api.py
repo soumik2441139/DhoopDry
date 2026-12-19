@@ -63,3 +63,17 @@ def test_skyscan_normalizes_and_manual_horizon():
                          "azimuth_resolution_deg": 5, "terrain_radius_m": 1000})
     assert manual.status_code == 200
     assert len(manual.json()["samples"]) == 72
+
+
+def test_public_request_bounds_and_correlation():
+    client = TestClient(app)
+    oversized = client.post("/api/v1/analyze", content=b"x" * 65537,
+                            headers={"content-type": "application/json", "x-request-id": "test-correlation"})
+    assert oversized.status_code == 413
+    assert oversized.json()["request_id"] == "test-correlation"
+    body = json.loads((ROOT / "fixtures/analysis_request.json").read_text())["data"]
+    body["spots"] = [dict(body["spots"][0], spot_id=str(i)) for i in range(9)]
+    response = client.post("/api/v1/analyze", json=body)
+    assert response.status_code == 422
+    assert response.json()["code"] == "invalid_horizon_configuration"
+    assert client.get("/api/v1/weather?latitude=200&longitude=85&forecast_hours=2").json()["code"] == "invalid_coordinates"

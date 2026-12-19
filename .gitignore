@@ -26,5 +26,6 @@
 *.tar
 *.gz
 cdk.out/
+.dhoopdry/
 backend/*.egg-info/
 *.tsbuildinfo

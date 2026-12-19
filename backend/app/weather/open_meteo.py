@@ -39,10 +39,11 @@ def parse_forecast(payload: dict, requested: GeoLocation, retrieved: datetime) -
         moment = datetime.fromisoformat(raw_time)
         if moment.tzinfo is None:
             moment = moment.replace(tzinfo=UTC)
+        wind_direction = value("wind_direction_10m", i)
         hours.append(WeatherHour(
             timestamp=moment, temperature_c=value("temperature_2m", i),
             relative_humidity_pct=value("relative_humidity_2m", i), dew_point_c=value("dew_point_2m", i),
-            wind_speed_mps=value("wind_speed_10m", i), wind_direction_deg=value("wind_direction_10m", i),
+            wind_speed_mps=value("wind_speed_10m", i), wind_direction_deg=0 if wind_direction == 360 else wind_direction,
             cloud_cover_pct=value("cloud_cover", i), precipitation_mm=value("precipitation", i),
             precipitation_probability_pct=value("precipitation_probability", i),
             direct_radiation_wm2=value("direct_radiation", i), diffuse_radiation_wm2=value("diffuse_radiation", i),
@@ -81,7 +82,10 @@ class OpenMeteoWeather:
                     if response.status_code >= 500 and attempt == 0:
                         continue
                     response.raise_for_status()
-                    forecast = parse_forecast(response.json(), location, datetime.now(UTC))
+                    try:
+                        forecast = parse_forecast(response.json(), location, datetime.now(UTC))
+                    except (ValueError, TypeError, AttributeError) as exc:
+                        raise WeatherFailure("missing_weather_data", "Weather provider returned an invalid forecast", 502) from exc
                     self.cache.put(key, forecast, 900)
                     logger.info("weather_fetch_ms=%d", round((time.monotonic() - started) * 1000))
                     return forecast, "miss"

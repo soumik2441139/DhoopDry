@@ -12,7 +12,11 @@ jobs:
     permissions:
       id-token: write
       contents: read
-    environment: production
+    environment: staging
+    env:
+      BUILDX_NO_DEFAULT_ATTESTATIONS: '1'
+      DHOOPDRY_AWS_REGION: ap-south-1
+      DHOOPDRY_ALLOWED_ORIGINS: ${{ vars.DHOOPDRY_ALLOWED_ORIGINS }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,5 +24,9 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+          aws-region: ap-south-1
+          allowed-account-ids: ${{ vars.DHOOPDRY_AWS_ACCOUNT }}
+      - run: test -n "$EXPECTED_ACCOUNT" && test "$(aws sts get-caller-identity --query Account --output text)" = "$EXPECTED_ACCOUNT"
+        env:
+          EXPECTED_ACCOUNT: ${{ vars.DHOOPDRY_AWS_ACCOUNT }}
       - run: cd infrastructure && npm ci && npm run typecheck && npm run synth > /dev/null && npx cdk deploy DhoopDryCore --require-approval never
