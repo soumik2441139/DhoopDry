@@ -14,7 +14,7 @@ Statuses: Pending, In progress, Implemented, Tested, Blocked, Deployed. Evidence
 | AWS infrastructure | Mumbai backend staging template | Tested | TypeScript check and CDK synth passed with default and optional paths |
 | AWS infrastructure | Lambda image and local invocation | Tested | At 6d54ff2, Python 3.12 amd64 image built, GDAL 3.12.2 imported, and read-only Lambda emulator passed health, refresh, live weather, analysis, horizon and error checks. CI run 50528789951 passed four jobs |
 | Integration | Backend, frontend and provider release | In progress | Phase 2 is on `soumik`. `integration/dhoopdry` remains at its previously tested backend baseline |
-| Deployment | AWS staging | Blocked | STS verified account 379795357351 in Mumbai. Template diff succeeded. CDK bootstrap, account confirmation and spending approval remain pending |
+| Deployment | AWS backend staging | Deployed | Approved Mumbai stack `DhoopDryCore`, code `e5ab545`. HTTPS smoke passed live weather, cache reuse, SkyScan persistence, analysis and structured errors. ECR OS findings and cold starts require release review |
 | Demo and submission | Demo assets | Pending | Not started |
 
 December 20 checks are listed in [Pending validation](docs/PENDING_VALIDATION.md).

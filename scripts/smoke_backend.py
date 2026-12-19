@@ -7,7 +7,7 @@ import httpx
 
 base = os.getenv("BACKEND_URL", "http://localhost:8000").rstrip("/")
 with httpx.Client(timeout=10) as client:
-    health = client.get(f"{base}/health")
+    health = client.get(f"{base}/health", timeout=30)
     health.raise_for_status()
     assert health.json()["status"] == "live"
     readiness = client.get(f"{base}/ready")

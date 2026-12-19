@@ -28,5 +28,5 @@ CDK publishes the Lambda image through its bootstrap ECR repository. The Mumbai 
 
 - `sagnik` has a planner and job polling. Combined browser acceptance remains pending.
 - `atanu` has only the frozen provider interface; there is no real terrain or building adapter yet.
-- DynamoDB profile and job persistence still needs live account verification.
+- Staging verified DynamoDB profile retrieval through analysis. Job persistence requires a separate enabled staging check.
 - Scientific validation and physical fabric experiments are pending. The preliminary historical results in the master brief are not reproduced in this repository.
