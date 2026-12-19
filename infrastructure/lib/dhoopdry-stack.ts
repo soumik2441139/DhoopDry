@@ -33,7 +33,7 @@ export class DhoopDryStack extends Stack {
     const logGroup = new logs.LogGroup(this, 'ApiLogs', { retention: logs.RetentionDays.ONE_WEEK })
     const fn = new lambda.DockerImageFunction(this, 'ApiFunction', { code: lambda.DockerImageCode.fromImageAsset(path.join(__dirname, '../../backend'),
       { platform: assets.Platform.LINUX_AMD64, buildArgs: { BUILDKIT_INLINE_CACHE: '0' } }),
-      memorySize: 1024, timeout: Duration.seconds(25), reservedConcurrentExecutions: 5, architecture: lambda.Architecture.X86_64,
+      memorySize: 1024, timeout: Duration.seconds(25), architecture: lambda.Architecture.X86_64,
       environment: { APP_ENV: 'production', S3_CACHE_BUCKET: cache.bucketName, S3_TERRAIN_BUCKET: terrain.bucketName,
         DYNAMODB_PROFILES_TABLE: profiles.tableName, DYNAMODB_WEATHER_CACHE_TABLE: weather.tableName,
         ALLOWED_ORIGINS: process.env.DHOOPDRY_ALLOWED_ORIGINS || '', DEV_FIXTURE_MODE: 'false' },
@@ -42,7 +42,7 @@ export class DhoopDryStack extends Stack {
     profiles.grantReadWriteData(fn)
     weather.grantReadWriteData(fn)
     const api = new apigw.LambdaRestApi(this, 'Api', { handler: fn, proxy: true,
-      deployOptions: { stageName: 'staging', tracingEnabled: true, metricsEnabled: true, throttlingRateLimit: 5, throttlingBurstLimit: 10 } })
+      deployOptions: { stageName: 'staging', tracingEnabled: true, metricsEnabled: true, throttlingRateLimit: 2, throttlingBurstLimit: 4 } })
     const dashboard = new cloudwatch.Dashboard(this, 'RuntimeDashboard')
     dashboard.addWidgets(
       new cloudwatch.GraphWidget({ title: 'API traffic and errors', left: [api.metricCount(), api.metricClientError(), api.metricServerError()] }),
