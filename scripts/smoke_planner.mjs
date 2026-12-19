@@ -51,6 +51,12 @@ try {
     assert.ok(result.weather.hours.every((hour) => hour.wind_direction_deg === null ||
       (hour.wind_direction_deg >= 0 && hour.wind_direction_deg < 360)));
     await page.getByText("Compare spots").waitFor();
+    if (process.env.SMOKE_SCORE_V2 === "true") {
+      assert.equal(result.model.model_version, "opportunity-heuristic-2");
+      assert.ok(result.spots.every(({ relative_opportunity_score: score }) => score >= 0 && score < 1 && score !== null));
+      if (!reference) await page.getByText(/Obstructions are unknown/).waitFor();
+      console.log(`${city} API scores: ${JSON.stringify(result.spots.map((spot) => [spot.spot_id, spot.relative_opportunity_score]))}`);
+    }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     if (reference) {
       const body = response.request().postDataJSON();

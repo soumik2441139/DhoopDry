@@ -73,6 +73,24 @@ def test_profile_and_relative_ranking():
     result = analyze(request, forecast, "miss")
     assert result.recommendation.spot_id == "clear"
     assert result.spots[0].relative_opportunity_score > result.spots[1].relative_opportunity_score
+    clear_score = result.spots[0].relative_opportunity_score
+    assert 0 < clear_score < 1
+    assert analyze(request.model_copy(update={"spots": request.spots[:1]}), forecast, "miss").spots[0].relative_opportunity_score == clear_score
+    original = request.spots[0]
+    unknown = original.model_copy(update={"spot_id": "unknown", "horizon_profile": None})
+    twin = original.model_copy(update={"spot_id": "twin", "observer_height_m": 12})
+    combined = analyze(request.model_copy(update={"spots": [original, unknown, twin]}), forecast, "miss")
+    assert combined.spots[0].relative_opportunity_score == combined.spots[2].relative_opportunity_score
+    assert combined.spots[1].hourly_exposure[0].sunlit is None
+    assert "unknown: horizon geometry" in combined.uncertainty.missing_inputs
+    assert isclose(combined.spots[1].relative_opportunity_score, clear_score)
+
+    for changes in ({"relative_humidity_pct": 90}, {"temperature_c": 15}, {"wind_speed_mps": 0},
+                    {"precipitation_mm": 3, "precipitation_probability_pct": 80}):
+        changed = forecast.model_copy(update={"hours": [hour.model_copy(update=changes)]})
+        assert 0 <= analyze(request, changed, "miss").spots[0].relative_opportunity_score < clear_score
+    wet = forecast.model_copy(update={"hours": [hour.model_copy(update={"precipitation_probability_pct": 100})]})
+    assert analyze(request, wet, "miss").spots[0].relative_opportunity_score == 0
     assert result.uncertainty.drying_time_status == "unavailable"
     forecast.hours[0].direct_radiation_wm2 = None
     with pytest.raises(ValueError, match="No supported daylight"):

@@ -6,6 +6,7 @@ Statuses: Pending, In progress, Implemented, Tested, Blocked, Deployed. Evidence
 |---|---|---|---|
 | Phase 0 | Repository, contract, scaffolds, branches | Tested | Contract v1.0.0 and five remote branches; baseline CI passed |
 | Soumik | Weather, solar, manual horizon, comparative analysis, SkyScan | Tested | 18 backend and provider tests pass with the Phase 2 changes. Expanded validation is pending |
+| Soumik | P0 fixed scale drying score | Deployed | `dfa8de2` corrects request-relative saturation. Targeted Python checks and live Delhi, Bhubaneswar, Maps and SkyScan checks passed |
 | Soumik | Persistent SkyScan, DynamoDB forecast cache and request limits | Tested | SQLite persistence, simulated DynamoDB operations and basic API limits pass locally |
 | Soumik | Optional analysis jobs and forecast refresh | Implemented | Basic submission idempotency test passes. SQS, S3 and Scheduler cloud integration remains pending |
 | Sagnik | Frontend application | Deployed | PR #1 commits integrated through `913014f`. Amplify staging hosts the combined app with Amazon Location maps |

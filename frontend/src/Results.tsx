@@ -9,6 +9,12 @@ export const date = (v: string) =>
     timeZoneName: "short",
   });
 const clean = (s: string) => s.replaceAll("_", " ");
+const formatScore = (score: number | null | undefined) => {
+  if (score == null) return "Unavailable";
+  if (score > 0 && score < 0.005) return "<0.01";
+  if (score < 1 && score >= 0.995) return ">0.99";
+  return score.toFixed(2);
+};
 function Source({ item: i }: { item: S["DataProvenance"] }) {
   return (
     <p>
@@ -109,7 +115,7 @@ export function Results({
   const [index, slide] = useState(
     Math.max(
       0,
-      times.findIndex((t) => t >= Date.parse(d.recommendation.window_start)),
+      times.findIndex((t) => t > Date.parse(d.recommendation.window_start)),
     ),
   );
   const w = d.weather.hours.find(
@@ -123,6 +129,9 @@ export function Results({
     ...spot.hourly_exposure.map((h) => h.incoming_radiation_wm2 ?? 0),
   );
   const sun = samples.get(times[index]);
+  const unknownHorizon = d.uncertainty.missing_inputs.includes(
+    `${spot.spot_id}: horizon geometry`,
+  );
   const metrics = [
     ["Received", sun?.incoming_radiation_wm2, " W/m²"],
     ["Temperature", w?.temperature_c, " °C"],
@@ -140,8 +149,8 @@ export function Results({
         <button onClick={edit}>Edit location or spots</button>
       </div>
       <p>
-        Drying conditions · Higher is better. Select a spot to explore its
-        hours.
+        Drying suitability on a 0–1 scale. Higher scores indicate better
+        estimated conditions. Select a spot to see its hourly forecast.
       </p>
       <div className="flex flex-wrap gap-2">
         {d.spots.map((s) => (
@@ -152,11 +161,17 @@ export function Results({
             onClick={() => pick(s.spot_id)}
           >
             {names[s.spot_id] || s.spot_id} · score{" "}
-            {s.relative_opportunity_score?.toFixed(2) ?? "Unavailable"}
+            {formatScore(s.relative_opportunity_score)}
           </button>
         ))}
       </div>
       <p>{spot.geometry_assumptions.join(" · ")}</p>
+      {unknownHorizon && (
+        <p>
+          Obstructions are unknown. This score uses an open-sky estimate and
+          actual sunlight may be lower. Add a SkyScan profile measured at this spot.
+        </p>
+      )}
       {times.length ? (
         <>
           <h3>
@@ -183,7 +198,9 @@ export function Results({
                     background:
                       r == null
                         ? "repeating-linear-gradient(45deg,#ddd 0 2px,transparent 2px 5px)"
-                        : h?.sunlit
+                        : h?.sunlit == null
+                          ? "#9e9e9e"
+                        : h.sunlit
                           ? "#f3ac27"
                           : "#789cb4",
                     outline: i === index ? "2px solid #183950" : "",
@@ -202,8 +219,9 @@ export function Results({
             onChange={(e) => slide(+e.target.value)}
           />
           <p>
-            Received radiation · Gold indicates direct sun. Stripes indicate
-            missing radiation. Times use your device zone.
+            Received radiation · Gold indicates direct sun. Grey indicates
+            unknown direct sunlight. Stripes indicate missing radiation. Times
+            use your device zone.
           </p>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {metrics.map(([name, v, u]) => (
