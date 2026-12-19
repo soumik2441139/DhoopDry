@@ -1,36 +1,225 @@
-﻿import {useState,useEffect} from 'react'
-import {validation,message,type S} from './services/api'
-export const date=(v:string)=>new Date(v).toLocaleString('en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'})
-const clean=(s:string)=>s.replaceAll('_',' ')
-function Source({item:i}:{item:S['DataProvenance']}){return <p>{i.source} · {clean(i.classification)} · retrieved {date(i.retrieved_at)} {i.dataset_resolution_m!=null&&' · '+i.dataset_resolution_m+' m'} {i.dataset_age_hours!=null&&' · '+i.dataset_age_hours+' h old'} {i.details}</p>}
-export function Method({data}:{data?:S['AnalysisResult']}){
- const [info,set]=useState<S['ValidationSummary']>(),[error,fail]=useState('')
- useEffect(()=>{const c=new AbortController();validation(c.signal).then(set).catch(e=>{if(!c.signal.aborted)fail(message(e))});return ()=>c.abort()},[])
- return <section className="panel"><h2>How the forecast works</h2><p>Weather models estimate temperature, moisture, wind and rain. The solar model compares the sun’s path with the local horizon to estimate light at each spot. Nearby walls and roofs can be missing. SkyScan adds your own horizon estimates.</p>
- <p>The ranking compares drying conditions. Observed measurements, model estimates and simulated geometry have different sources. A ranking cannot guarantee dry clothes by a particular time.</p>
- {data&&<><h3>Sources · {data.model.model_version} · {data.model.validation_status}</h3><Source item={data.weather.provenance}/>{data.provenance.map((item,i)=><Source key={i} item={item}/>)}<p>{data.weather.quality_notes.join(' ')}</p></>}
- <h3>Validation evidence</h3>{error||(!info?'Loading evidence…':info.evidence.length?info.evidence.map((v,i)=><article key={i}><b>{v.component} · {clean(v.status)}</b><p>{v.method}</p>{Object.entries(v.metrics||{}).map(([k,n])=><p key={k}>{clean(k)} · {n}</p>)}{v.dataset_provenance&&<Source item={v.dataset_provenance}/>}<p>{v.limitations.join(' ')}</p></article>):<p>No validation evidence published yet.</p>)}</section>
+﻿import { useState, useEffect } from "react";
+import { validation, message, type S } from "./services/api";
+export const date = (v: string) =>
+  new Date(v).toLocaleString("en-GB", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+const clean = (s: string) => s.replaceAll("_", " ");
+function Source({ item: i }: { item: S["DataProvenance"] }) {
+  return (
+    <p>
+      {i.source} · {clean(i.classification)} · retrieved {date(i.retrieved_at)}{" "}
+      {i.dataset_resolution_m != null && " · " + i.dataset_resolution_m + " m"}{" "}
+      {i.dataset_age_hours != null && " · " + i.dataset_age_hours + " h old"}{" "}
+      {i.details}
+    </p>
+  );
 }
-export function Results({data:d,names,edit}:{data:S['AnalysisResult'],names:Record<string,string>,edit:()=>void}){
- const [id,pick]=useState(d.recommendation.spot_id)
- const spot=d.spots.find(s=>s.spot_id===id)||d.spots[0]
- const times=[...new Set([...d.weather.hours,...d.spots.flatMap(s=>s.hourly_exposure)].map(h=>Date.parse(h.timestamp)))].sort((a,b)=>a-b)
- const [index,slide]=useState(Math.max(0,times.findIndex(t=>t>=Date.parse(d.recommendation.window_start))))
- const w=d.weather.hours.find(h=>Date.parse(h.timestamp)===times[index])
- const samples=new Map(spot.hourly_exposure.map(h=>[Date.parse(h.timestamp),h]))
- const peak=Math.max(1,...spot.hourly_exposure.map(h=>h.incoming_radiation_wm2??0))
- const sun=samples.get(times[index])
- const metrics=[['Received',sun?.incoming_radiation_wm2,' W/m²'],['Temperature',w?.temperature_c,' °C'],['Humidity',w?.relative_humidity_pct,'%'],['Wind',w?.wind_speed_mps,' m/s'],['Rain',w?.precipitation_mm,' mm'],['Rain chance',w?.precipitation_probability_pct,'%'],['Direct radiation',w?.direct_radiation_wm2,' W/m²'],['Diffuse radiation',w?.diffuse_radiation_wm2,' W/m²']]
- return <section className="panel"><div className="flex flex-wrap items-center justify-between gap-2"><h2>Compare spots</h2><button onClick={edit}>Edit location or spots</button></div>
- <p>Relative drying opportunity · Higher is better. Select a spot to explore its hours.</p>
- <div className="flex flex-wrap gap-2">{d.spots.map(s=><button className="grow" key={s.spot_id} aria-pressed={s===spot} onClick={()=>pick(s.spot_id)}>{names[s.spot_id]||s.spot_id} · {s.relative_opportunity_score?.toFixed(2)??'Unavailable'}</button>)}</div>
- <p>{spot.geometry_assumptions.join(' ')}</p>
- {times.length?<><h3>{date(new Date(times[index]).toISOString())} · {sun?.sunlit==null?'Sunlight unknown':sun.sunlit?'Direct sun':'No direct sun'}</h3>
- <div className="chart">{times.map((t,i)=>{const h=samples.get(t),r=h?.incoming_radiation_wm2
- return <button key={t} tabIndex={-1} aria-label={date(new Date(t).toISOString())} onClick={()=>slide(i)} style={{height:r==null?'100%':Math.max(4,r/peak*100)+'%',background:r==null?'repeating-linear-gradient(45deg,#ddd 0 2px,transparent 2px 5px)':h?.sunlit?'#f3ac27':'#789cb4',outline:i===index?'2px solid #183950':''}}/>})}</div>
- <input type="range" aria-label="Forecast hour" min={0} max={times.length-1} value={index} onChange={e=>slide(+e.target.value)}/>
- <p>Received radiation · Gold indicates direct sun. Stripes indicate missing radiation. Times use your device zone.</p>
- <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{metrics.map(([name,v,u])=><article key={name}>{name}<h3>{v==null?'Unavailable':v+String(u)}</h3></article>)}</div>
- <p>{d.weather.provenance.source} · Radiation basis · {clean(d.weather.radiation_temporal_basis)}</p></>:<p>Hourly data unavailable.</p>}
- <h3>Forecast limits</h3><p>{d.uncertainty.explanation} {d.uncertainty.missing_inputs.join(', ')}</p></section>
+export function Method({ data }: { data?: S["AnalysisResult"] }) {
+  const [info, set] = useState<S["ValidationSummary"]>(),
+    [error, fail] = useState("");
+  useEffect(() => {
+    const c = new AbortController();
+    validation(c.signal)
+      .then(set)
+      .catch((e) => {
+        if (!c.signal.aborted) fail(message(e));
+      });
+    return () => c.abort();
+  }, []);
+  return (
+    <section className="panel">
+      <h2>How the forecast works</h2>
+      <p>
+        Weather models estimate temperature, moisture, wind and rain. The solar
+        model compares the sun’s path with the local horizon to estimate light
+        at each spot. Nearby walls and roofs can be missing. SkyScan adds your
+        own horizon estimates.
+      </p>
+      <p>
+        The ranking compares drying conditions. Observed measurements, model
+        estimates and simulated geometry have different sources. A ranking
+        cannot guarantee dry clothes by a particular time.
+      </p>
+      {data && (
+        <>
+          <h3>
+            Sources · {data.model.model_version} ·{" "}
+            {data.model.validation_status}
+          </h3>
+          <Source item={data.weather.provenance} />
+          {data.provenance.map((item, i) => (
+            <Source key={i} item={item} />
+          ))}
+          <p>{data.weather.quality_notes.join(" ")}</p>
+        </>
+      )}
+      <h3>Validation evidence</h3>
+      {error ||
+        (!info ? (
+          "Loading evidence…"
+        ) : info.evidence.length ? (
+          info.evidence.map((v, i) => (
+            <article key={i}>
+              <b>
+                {v.component} · {clean(v.status)}
+              </b>
+              <p>{v.method}</p>
+              {Object.entries(v.metrics || {}).map(([k, n]) => (
+                <p key={k}>
+                  {clean(k)} · {n}
+                </p>
+              ))}
+              {v.dataset_provenance && <Source item={v.dataset_provenance} />}
+              <p>{v.limitations.join(" ")}</p>
+            </article>
+          ))
+        ) : (
+          <p>No validation evidence published yet.</p>
+        ))}
+    </section>
+  );
+}
+export function Results({
+  data: d,
+  names,
+  edit,
+}: {
+  data: S["AnalysisResult"];
+  names: Record<string, string>;
+  edit: () => void;
+}) {
+  const [id, pick] = useState(d.recommendation.spot_id);
+  const spot = d.spots.find((s) => s.spot_id === id) || d.spots[0];
+  const times = [
+    ...new Set(
+      [...d.weather.hours, ...d.spots.flatMap((s) => s.hourly_exposure)].map(
+        (h) => Date.parse(h.timestamp),
+      ),
+    ),
+  ].sort((a, b) => a - b);
+  const [index, slide] = useState(
+    Math.max(
+      0,
+      times.findIndex((t) => t >= Date.parse(d.recommendation.window_start)),
+    ),
+  );
+  const w = d.weather.hours.find(
+    (h) => Date.parse(h.timestamp) === times[index],
+  );
+  const samples = new Map(
+    spot.hourly_exposure.map((h) => [Date.parse(h.timestamp), h]),
+  );
+  const peak = Math.max(
+    1,
+    ...spot.hourly_exposure.map((h) => h.incoming_radiation_wm2 ?? 0),
+  );
+  const sun = samples.get(times[index]);
+  const metrics = [
+    ["Received", sun?.incoming_radiation_wm2, " W/m²"],
+    ["Temperature", w?.temperature_c, " °C"],
+    ["Humidity", w?.relative_humidity_pct, "%"],
+    ["Wind", w?.wind_speed_mps, " m/s"],
+    ["Rain", w?.precipitation_mm, " mm"],
+    ["Rain chance", w?.precipitation_probability_pct, "%"],
+    ["Direct radiation", w?.direct_radiation_wm2, " W/m²"],
+    ["Diffuse radiation", w?.diffuse_radiation_wm2, " W/m²"],
+  ];
+  return (
+    <section className="panel">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2>Compare spots</h2>
+        <button onClick={edit}>Edit location or spots</button>
+      </div>
+      <p>
+        Relative drying opportunity · Higher is better. Select a spot to explore
+        its hours.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {d.spots.map((s) => (
+          <button
+            className="grow"
+            key={s.spot_id}
+            aria-pressed={s === spot}
+            onClick={() => pick(s.spot_id)}
+          >
+            {names[s.spot_id] || s.spot_id} ·{" "}
+            {s.relative_opportunity_score?.toFixed(2) ?? "Unavailable"}
+          </button>
+        ))}
+      </div>
+      <p>{spot.geometry_assumptions.join(" ")}</p>
+      {times.length ? (
+        <>
+          <h3>
+            {date(new Date(times[index]).toISOString())} ·{" "}
+            {sun?.sunlit == null
+              ? "Sunlight unknown"
+              : sun.sunlit
+                ? "Direct sun"
+                : "No direct sun"}
+          </h3>
+          <div className="chart">
+            {times.map((t, i) => {
+              const h = samples.get(t),
+                r = h?.incoming_radiation_wm2;
+              return (
+                <button
+                  key={t}
+                  tabIndex={-1}
+                  aria-label={date(new Date(t).toISOString())}
+                  onClick={() => slide(i)}
+                  style={{
+                    height:
+                      r == null ? "100%" : Math.max(4, (r / peak) * 100) + "%",
+                    background:
+                      r == null
+                        ? "repeating-linear-gradient(45deg,#ddd 0 2px,transparent 2px 5px)"
+                        : h?.sunlit
+                          ? "#f3ac27"
+                          : "#789cb4",
+                    outline: i === index ? "2px solid #183950" : "",
+                  }}
+                />
+              );
+            })}
+          </div>
+          <input
+            type="range"
+            aria-label="Forecast hour"
+            min={0}
+            max={times.length - 1}
+            value={index}
+            onChange={(e) => slide(+e.target.value)}
+          />
+          <p>
+            Received radiation · Gold indicates direct sun. Stripes indicate
+            missing radiation. Times use your device zone.
+          </p>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {metrics.map(([name, v, u]) => (
+              <article key={name}>
+                {name}
+                <h3>{v == null ? "Unavailable" : v + String(u)}</h3>
+              </article>
+            ))}
+          </div>
+          <p>
+            {d.weather.provenance.source} · Radiation basis ·{" "}
+            {clean(d.weather.radiation_temporal_basis)}
+          </p>
+        </>
+      ) : (
+        <p>Hourly data unavailable.</p>
+      )}
+      <h3>Forecast limits</h3>
+      <p>
+        {d.uncertainty.explanation} {d.uncertainty.missing_inputs.join(", ")}
+      </p>
+    </section>
+  );
 }
