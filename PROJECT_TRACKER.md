@@ -10,8 +10,8 @@ Statuses: Pending, In progress, Implemented, Tested, Blocked, Deployed. Evidence
 | Soumik | Persistent SkyScan, DynamoDB forecast cache and request limits | Tested | SQLite persistence, simulated DynamoDB operations and basic API limits pass locally |
 | Soumik | Optional analysis jobs and forecast refresh | Implemented | Basic submission idempotency test passes. SQS, S3 and Scheduler cloud integration remains pending |
 | Sagnik | Frontend application | Deployed | PR #1 commits integrated through `913014f`. Amplify staging hosts the combined app with Amazon Location maps |
-| Atanu | Geospatial providers | In review | Copernicus candidate in PR #2 passed five provider tests using the staging image. Awaiting PR review, trusted AWS tile delivery and independent validation |
-| Soumik | Terrain endpoint and release rehearsal | Tested locally | Opt-in terrain adapter consumed exact PR #2 revision with verified public tiles for Delhi and Bhubaneswar. Missing coverage returned 503. Provider merge, independent review and AWS tile delivery remain pending |
+| Sagnik / Atanu | Geospatial provider and validation | Tested locally | PR #2 code and tests integrated with original history. Independent validation by Atanu remains pending |
+| Soumik | Terrain endpoint and packaged release rehearsal | Tested locally | Read-only image catalog verified both real tiles. Delhi and Bhubaneswar returned elevation and 12 bearings each. Real forecasts showed lower received radiation with terrain, identical spot inputs tied, and missing coverage returned 503 |
 | Scientific validation | Empirical experiments | Pending | Paired fabric protocol prepared. No measured drying results |
 | AWS infrastructure | Mumbai backend staging template | Tested | TypeScript check and CDK synth passed with default and optional paths |
 | AWS infrastructure | Lambda image and local invocation | Tested | At 6d54ff2, Python 3.12 amd64 image built, GDAL 3.12.2 imported, and read-only Lambda emulator passed health, refresh, live weather, analysis, horizon and error checks. CI run 50528789951 passed four jobs |
@@ -21,7 +21,7 @@ Statuses: Pending, In progress, Implemented, Tested, Blocked, Deployed. Evidence
 | Security | OS container patch | Tested | ECR Basic reported zero findings on the replacement digest. Application dependency review remains pending |
 | Security | CDK least-privilege remediation | Prepared | Read-only [approval package](docs/security/CDK_REMEDIATION_PLAN.md) and [rollback runbook](docs/security/MIGRATION_ROLLBACK.md). AWS role creation, stack rebinding and legacy access changes await explicit approval |
 | Integration | Hosting build and CORS configuration | Prepared | Root Amplify build spec and local fixture guard prepared. Live preflight accepts the exact hosted origin and denies loopback. No new cloud deployment |
-| Demo and submission | Demo assets | Pending | Not started |
+| Demo and submission | Demo materials | Prepared | [Official checklist, write-up and recording outline](docs/HACKATHON_SUBMISSION.md) are ready. Recording, student verification confirmation and submission remain pending |
 
 December 20 checks are listed in [Pending validation](docs/PENDING_VALIDATION.md).
 

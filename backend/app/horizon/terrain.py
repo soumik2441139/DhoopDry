@@ -14,6 +14,7 @@ from typing import Protocol
 
 from app.cache.local import key_for
 from app.geo.providers.interface import GeoFailure, GeoPoint, SourceMetadata
+from app.horizon.catalog import verify_catalog
 from app.horizon.engine import sky_view_factor
 from app.schemas.generated import CacheStatus, DataProvenance, HorizonProfile, HorizonRequest, ObstructionSample
 
@@ -54,9 +55,8 @@ class TerrainUnavailable(Exception):
         self.retryable = retryable
 
 
-def load_copernicus(directory: Path) -> TerrainProvider:
-    if not directory.is_absolute() or not directory.is_dir():
-        raise ValueError("A trusted absolute terrain directory is required")
+def load_copernicus(directory: Path, revision: str) -> TerrainProvider:
+    verify_catalog(directory, revision)
     return importlib.import_module("app.geo.providers.copernicus").CopernicusProvider(directory)
 
 
@@ -80,7 +80,7 @@ class TerrainService:
             LOGGER.warning("terrain_configuration_invalid")
             return cls()
         directory = Path(os.getenv("DHOOPDRY_TERRAIN_TILE_DIR", ""))
-        return cls(lambda: load_copernicus(directory), revision)
+        return cls(lambda: load_copernicus(directory, revision), revision)
 
     def horizon(self, request: HorizonRequest) -> HorizonProfile:
         if self.factory is None:

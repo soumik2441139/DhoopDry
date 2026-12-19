@@ -50,32 +50,27 @@ For a planned stack removal, review the diff and the retained S3 data, profile a
 
 ## Local terrain release rehearsal
 
-The Lambda lock already pins Rasterio 1.5.2 and pyproj 3.8.0. Docker verified the bundled GDAL 3.12.2 GeoTIFF reader and PROJ 9.8.1, with the existing patched AL2023 layer. Keep the default image free of tiles. The local demo downloads and checksums two public tiles totaling 89,393,291 bytes. The roughly 1.54 GB candidate boots without loading Rasterio and mounts tiles and provider source read-only. AWS currently allocates 1024 MB RAM and 512 MB temporary storage. Two local Docker runs under a 1 GiB limit peaked around 219 MiB of process RSS including both city forecasts. First terrain requests took 424–636 ms and the second city's uncached request took 125–138 ms. Measure cold Lambda initialization, warm latency and bounded parallel work before enabling terrain remotely. [Lambda image requirements](https://docs.aws.amazon.com/lambda/latest/dg/images-create.html)
+The standard Lambda target contains the provider code and leaves terrain disabled. The optional `terrain` target validates and includes the two public tiles, totaling 89,393,291 bytes, in a read-only image layer. It validates the manifest revision, checks all tile sizes and SHA-256 hashes at build and first use, and opens local files only. Catalog size is capped at 128 MiB. No runtime S3 access or new IAM grant is required. The image uses Rasterio 1.5.2, GDAL 3.12.2 and PROJ 9.8.1. The existing Lambda has 1024 MB RAM, 512 MB temporary storage and a 25-second invocation timeout. The packaged catalog does not use temporary storage. GDAL initializes lazily, with at most one active terrain read per process and a bounded ray count. Measure cold Lambda initialization and sustained work before enabling terrain remotely. [Lambda image requirements](https://docs.aws.amazon.com/lambda/latest/dg/images-create.html)
 
-From the repository root, run the following in PowerShell. The Git read exports Sagnik's exact PR #2 provider to an ignored path. The mount can be omitted once the provider is merged and included in the image.
+From the repository root, run the following in PowerShell. The verified catalog is staged in the ignored `backend/terrain-assets` directory.
 
 ```powershell
-$lines = python scripts/stage_terrain_demo.py
+$lines = python scripts/stage_terrain_demo.py --for-image
 if ($LASTEXITCODE -ne 0) { throw 'Terrain catalog validation failed' }
 $manifest = ($lines | Select-String '^DHOOPDRY_TERRAIN_MANIFEST_SHA256=').Line.Split('=')[1]
-python -c "import subprocess; from pathlib import Path; Path('.cache/dhoopdry-terrain/copernicus.py').write_bytes(subprocess.check_output(['git','show','1535667952c74f1af07c2090b89c35441465bd09:backend/app/geo/providers/copernicus.py']))"
-if ($LASTEXITCODE -ne 0) { throw 'PR #2 provider source is unavailable' }
-docker build --platform linux/amd64 --provenance=false -t dhoopdry-lambda:terrain-local backend
+docker build --platform linux/amd64 --provenance=false --target terrain `
+  --build-arg "TERRAIN_MANIFEST_SHA256=$manifest" -t dhoopdry-lambda:terrain-phase4 backend
 if ($LASTEXITCODE -ne 0) { throw 'Terrain image build failed' }
 $root = (Get-Location).Path
 docker run --rm --read-only --tmpfs /tmp:size=64m --memory=1g --entrypoint python `
-  -e PYTHONPATH=/var/task -e DHOOPDRY_TERRAIN_PROVIDER=copernicus-local `
-  -e DHOOPDRY_TERRAIN_HEIGHT_REFERENCE=surface -e DHOOPDRY_TERRAIN_TILE_DIR=/tiles `
-  -e "DHOOPDRY_TERRAIN_MANIFEST_SHA256=$manifest" -e SMOKE_TERRAIN_REAL_WEATHER=true `
-  --mount "type=bind,source=$root/.cache/dhoopdry-terrain/tiles,target=/tiles,readonly" `
-  --mount "type=bind,source=$root/.cache/dhoopdry-terrain/copernicus.py,target=/var/task/app/geo/providers/copernicus.py,readonly" `
+  -e PYTHONPATH=/var/task -e SMOKE_TERRAIN_REAL_WEATHER=true `
   --mount "type=bind,source=$root,target=/repo,readonly" `
-  dhoopdry-lambda:terrain-local /repo/scripts/smoke_terrain.py
+  dhoopdry-lambda:terrain-phase4 /repo/scripts/smoke_terrain.py
 ```
 
 This demo fetches 48 hours of current Open-Meteo weather at the two manifest locations. Each request uses the provider's 900 m DSM horizon, a 30° azimuth step and a hypothetical 2 m offset above the sampled surface. No historical or field score is promised. An uncovered point returns `503 missing_geometry`. See the [dataset licence](https://registry.opendata.aws/copernicus-dem/) and [provider integration instructions](GEOSPATIAL_PROVIDER_CONTRACT.md).
 
-An approved staging release can publish the backend with terrain off. After Soumik confirms the deployment identity and target, use the existing CDK app to prepare a change set, or the scoped CloudFormation path in the [security migration plan](security/CDK_REMEDIATION_PLAN.md) once that migration is approved. For the current CDK route, use the exact existing origin and skip optional features:
+The default CDK asset is the standard image. To prepare the terrain image locally, keep the staged catalog and set `DHOOPDRY_ENABLE_TERRAIN=true` and `DHOOPDRY_TERRAIN_MANIFEST_SHA256=$manifest` before running `npx cdk synth --strict --no-lookups` in `infrastructure`. The existing Lambda runtime role, storage, and concurrency configuration are the same. After Soumik confirms the deployment identity and target, use the existing CDK app to prepare a change set, or the scoped CloudFormation path in the [security migration plan](security/CDK_REMEDIATION_PLAN.md) once that migration is approved. Keep the exact staging origin and optional jobs disabled:
 
 ```powershell
 $env:DHOOPDRY_ALLOWED_ORIGINS = 'https://staging.dqfbmvkz2zy41.amplifyapp.com'
@@ -88,4 +83,4 @@ Pop-Location
 aws cloudformation describe-change-set --region ap-south-1 --stack-name DhoopDryCore --change-set-name dhoopdry-reviewed-release
 ```
 
-That preparation publishes a candidate asset, so it also requires approval. Scan the resulting ECR digest and review the change set before a separately approved `aws cloudformation execute-change-set --region ap-south-1 --stack-name DhoopDryCore --change-set-name <approved-change-set-arn>`. Wait for completion, verify the digest, and run the existing backend and hosted smoke commands. Enabling terrain in AWS additionally requires merging PR #2, a reviewed read-only S3-to-local loader or mount, approved checksummed objects, and explicit approval of any storage, IAM or Lambda configuration changes. No loader or environment enablement is deployed.
+That preparation publishes a candidate asset, so it also requires approval. Scan the ECR digest and review the change set before a separately approved `aws cloudformation execute-change-set --region ap-south-1 --stack-name DhoopDryCore --change-set-name <approved-change-set-arn>`. Wait for completion, verify the digest, and run the backend, hosted and terrain smoke checks. To disable terrain, use the verified previous digest or release the standard target through the same review. This delivery path needs no S3 loader. Expanding beyond the small packaged catalog would require separate design and approval.

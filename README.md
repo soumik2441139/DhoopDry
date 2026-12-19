@@ -1,12 +1,22 @@
 # DhoopDry
 
-Lazy Learners' AWS Winter Hacks 2026 project. The `soumik` branch contains a real-weather scientific backend and a synthesized AWS CDK core stack. The frontend result flow and geospatial providers remain separate team work. The drying-opportunity score is an unvalidated relative index, not a drying-time prediction.
+DhoopDry helps people choose where and when to hang laundry on winter days. It compares forecast weather and modeled sunlight for spots such as rooftops, balconies, and courtyards. Built by Lazy Learners for [Winter Hacks 2026](https://www.wemakedevs.org/aws/winter).
 
-## Setup
+- [Public AWS staging planner](https://staging.dqfbmvkz2zy41.amplifyapp.com)
+- [Integrated source and release work](https://github.com/soumik2441139/DhoopDry/tree/integration/dhoopdry)
 
-Backend: `cd backend && python -m pip install -e ".[dev]" && uvicorn app.main:app --reload`. Documentation: http://localhost:8000/docs. Liveness: `/health`; readiness stays 503 until a recent successful weather request.
+The hosted planner uses Open-Meteo forecasts and optionally a manual SkyScan profile. The integrated source also supports a separate terrain demo, tested locally with real Copernicus elevation data. That demo is not deployed on the public staging URL.
 
-Frontend: `cd frontend && npm ci && npm run dev`. Copy `.env.example` to a local `.env` and configure `VITE_BACKEND_URL` as needed.
+## How it works
 
-Contract: `python scripts/export_schemas.py`; then `cd frontend && npm run contract:generate`. See [architecture](docs/ARCHITECTURE.md), [scientific model](docs/SCIENTIFIC_MODEL.md) and [backend integration](docs/BACKEND_INTEGRATION.md).
+Amplify hosts the React planner. API Gateway invokes a FastAPI Lambda container in Mumbai. DynamoDB caches forecasts and stores SkyScan profiles. The planner displays Amazon Location tiles, and CloudWatch records requests and runtime metrics. The infrastructure also defines private S3 buckets for artifacts and future data delivery. The small terrain demo catalog can ship inside the existing Lambda image through ECR without a new bucket or runtime S3 permission. See the [AWS architecture](docs/ARCHITECTURE.md).
 
+The backend combines local solar position from pvlib with direct and diffuse radiation and an optional directional horizon. It ranks daylight windows using temperature, humidity, wind, radiation and rain on a fixed heuristic scale, `X / (X + 4)`. A spot with no horizon gets a clearly labeled estimate with unknown obstructions. The Copernicus surface model includes buildings and vegetation at its raster scale and cannot resolve individual balcony shadows. The score has no measured drying-time or textile moisture calibration. See the [scientific methodology](docs/SCIENTIFIC_MODEL.md).
+
+## Run locally
+
+From `backend`, run `python -m pip install -e ".[dev]"` and `uvicorn app.main:app --reload`. From `frontend`, run `npm ci` and `npm run dev`. The development client defaults to the local API on port 8000. OpenAPI docs are at `/docs`.
+
+For the real terrain demo, follow the [terrain image and smoke recipe](docs/DEPLOYMENT.md#local-terrain-release-rehearsal). It verifies fixed public GeoTIFFs for Delhi and Bhubaneswar, reads sample elevations and directional horizons, and compares received radiation with a spot whose horizon is unknown. Missing catalog coverage returns an explicit error. [Copernicus attribution and licence notice](fixtures/COPERNICUS_NOTICE.txt)
+
+The [submission package](docs/HACKATHON_SUBMISSION.md) contains the write-up, demo outline, and official checklist. [Release gate](docs/RELEASE_GATE.md) · [API v1 contract](contracts/v1/openapi.yaml) · [Security review](docs/SECURITY_REVIEW.md)

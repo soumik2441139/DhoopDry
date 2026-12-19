@@ -4,3 +4,9 @@ __pycache__
 .pytest_cache
 .ruff_cache
 .dhoopdry
+terrain-assets/*
+!terrain-assets/manifest.json
+!terrain-assets/COPERNICUS_NOTICE.txt
+!terrain-assets/tiles
+terrain-assets/tiles/*
+!terrain-assets/tiles/*.tif

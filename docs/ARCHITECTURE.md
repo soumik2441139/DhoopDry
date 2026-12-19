@@ -27,6 +27,6 @@ CDK publishes the Lambda image through its bootstrap ECR repository. The Mumbai 
 ## Current integration limits
 
 - Hosted planner and manual SkyScan already passed lightweight acceptance. Automatic terrain selection in the planner remains pending.
-- PR #2 supplies a real local DSM provider. The integration adapter was tested with that exact revision mounted locally. The provider PR is still separate, the registry defaults to off, and independent validation by Atanu is pending.
+- The Phase 4 branch includes Sagnik's reviewed PR #2 provider with its original history. The standard image keeps terrain off. The optional image verifies and packages a bounded local catalog with no runtime S3 or network fetch. Independent validation by Atanu is pending.
 - Staging verified DynamoDB profile retrieval through analysis. Job persistence requires a separate enabled staging check.
 - Scientific validation and physical fabric experiments are pending. The preliminary historical results in the master brief are not reproduced in this repository.

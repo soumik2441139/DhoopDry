@@ -11,3 +11,7 @@ The first staging digest had 27 high OS findings. The patched digest returned ze
 ## CDK execution-role remediation
 
 The existing CloudFormation role still has administrator access. The [approval package](security/CDK_REMEDIATION_PLAN.md) proposes a stack-scoped MFA deployment identity, a dedicated CloudFormation execution role and a separate [migration and rollback procedure](security/MIGRATION_ROLLBACK.md). Preparation is read-only. Live service-role binding, effective permissions and recovery access must be verified before reducing existing administrator access.
+
+## Terrain candidate inventory
+
+The optional terrain image verifies a pinned catalog and reads only packaged GeoTIFFs. Catalog size, ray count and concurrent terrain work are bounded. The Lambda platform enforces the existing 25-second invocation timeout. The adapter does not accept raster paths or URLs from requests. Catalog files add no runtime IAM permissions. Remaining issues are a scan of the exact published terrain digest, inventory and triage of native libraries bundled in wheels, and actual memory and latency measurement on the authorized Lambda. Existing ECR Basic evidence applies to the deployed image and covers OS packages. See [ECR findings](ECR_TRIAGE.md) and [the deployment procedure](DEPLOYMENT.md#local-terrain-release-rehearsal).

@@ -1,9 +1,12 @@
+import hashlib
+import json
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.geo.providers.interface import GeoFailure, SourceMetadata
+from app.horizon.catalog import verify_catalog
 from app.horizon.terrain import TerrainService
 from app.main import app
 
@@ -92,3 +95,26 @@ def test_partial_or_disabled_terrain_and_manual_fallback(request_body):
         assert manual.status_code == 200
         assert manual.json()["geometry_provenance"]["classification"] == "manually_configured"
         assert "terrain" in manual.json()["missing_data"]
+
+
+def test_catalog_rejects_tampered_or_extra_tiles(tmp_path):
+    tiles = tmp_path / "tiles"
+    tiles.mkdir()
+    stem = "Copernicus_DSM_COG_10_N20_00_E085_00_DEM"
+    tile = tiles / (stem + ".tif")
+    tile.write_bytes(b"test")
+    manifest = {"tiles": [{"stem": stem, "bytes": 4, "sha256": hashlib.sha256(b"test").hexdigest()}]}
+    encoded = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
+    (tmp_path / "manifest.json").write_bytes(encoded)
+    revision = hashlib.sha256(encoded).hexdigest()
+    verify_catalog(tiles, revision)
+    with pytest.raises(ValueError, match="configured revision"):
+        verify_catalog(tiles, "0" * 64)
+    unlisted = tiles / "unlisted.tif"
+    unlisted.touch()
+    with pytest.raises(ValueError, match="does not match"):
+        verify_catalog(tiles, revision)
+    unlisted.unlink()
+    tile.write_bytes(b"fake")
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        verify_catalog(tiles, revision)

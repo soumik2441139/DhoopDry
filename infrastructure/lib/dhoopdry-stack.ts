@@ -46,9 +46,16 @@ export class DhoopDryStack extends Stack {
     const weather = new dynamodb.Table(this, 'WeatherCacheTable', { partitionKey: { name: 'cache_key', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST, timeToLiveAttribute: 'expires_at',
       pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true }, removalPolicy: RemovalPolicy.RETAIN })
+    const terrainImage = process.env.DHOOPDRY_ENABLE_TERRAIN === 'true'
+    const terrainRevision = process.env.DHOOPDRY_TERRAIN_MANIFEST_SHA256 || ''
+    if (terrainImage && !/^[a-f0-9]{64}$/.test(terrainRevision)) {
+      throw new Error('A verified DHOOPDRY_TERRAIN_MANIFEST_SHA256 is required for the terrain image')
+    }
     const logGroup = new logs.LogGroup(this, 'ApiLogs', { retention: logs.RetentionDays.ONE_WEEK })
     const fn = new lambda.DockerImageFunction(this, 'ApiFunction', { code: lambda.DockerImageCode.fromImageAsset(path.join(__dirname, '../../backend'),
-      { platform: assets.Platform.LINUX_AMD64, buildArgs: { BUILDKIT_INLINE_CACHE: '0' } }),
+      { platform: assets.Platform.LINUX_AMD64, target: terrainImage ? 'terrain' : 'standard',
+        exclude: terrainImage ? [] : ['terrain-assets', 'terrain-assets/**'],
+        buildArgs: { BUILDKIT_INLINE_CACHE: '0', ...(terrainImage ? { TERRAIN_MANIFEST_SHA256: terrainRevision } : {}) } }),
       memorySize: 1024, timeout: Duration.seconds(25), architecture: lambda.Architecture.X86_64,
       environment: { APP_ENV: 'production', S3_CACHE_BUCKET: cache.bucketName, S3_TERRAIN_BUCKET: terrain.bucketName,
         DYNAMODB_PROFILES_TABLE: profiles.tableName, DYNAMODB_WEATHER_CACHE_TABLE: weather.tableName,

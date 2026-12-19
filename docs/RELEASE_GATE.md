@@ -4,7 +4,7 @@ Phase 2 started on `soumik` at `0d72d20ea343aef02131423491cbd1d86f198e8d`. This 
 
 Soumik approved the Mumbai backend staging estimate and a separate USD 5 planning allowance for Amplify and Maps. The live smoke passed weather, cache, profile reuse, analysis and structured errors. The initial staging deploy recorded a 10-second initialization timeout. After moving the numerical import to the analysis path, CloudWatch measured one new initialization at 5.45 seconds. Measure the cold analysis and latency distribution before release. ECR Basic reported zero findings for the replacement OS image.
 
-The public staging browser passed Delhi and Bhubaneswar analysis, SkyScan reference retrieval, mobile layout and a real map tile. Atanu's terrain adapter and independent report remain external dependencies. Review [pending validation](PENDING_VALIDATION.md) and [deployment](DEPLOYMENT.md).
+The public staging browser passed Delhi and Bhubaneswar analysis, SkyScan reference retrieval, mobile layout and a real map tile. The packaged terrain candidate now passes locally and still needs AWS approval and Atanu's independent report. Review [pending validation](PENDING_VALIDATION.md) and [deployment](DEPLOYMENT.md).
 
 ## Deployment privilege gate
 
@@ -12,8 +12,10 @@ Before final release, complete the [CDK role migration](security/CDK_REMEDIATION
 
 ## Submission checklist
 
+Use the [Winter Hacks submission package](HACKATHON_SUBMISSION.md) for the organizer requirements, write-up and demo outline. A hackathon submission demonstrating the current public planner and a separate local terrain run does not imply production approval for the terrain image.
+
 - [ ] Record the reviewed integration commit, immutable backend image digest, frontend build/job, public URL and expected API stage. Preserve the frozen contract.
 - [ ] Attach the reproducible two-city demo and Copernicus attribution from [the terrain rehearsal](DEPLOYMENT.md#local-terrain-release-rehearsal). Label the forecast as live model output and the terrain result as an unvalidated DSM estimate. Include a missing-coverage example and a manual SkyScan fallback.
-- [ ] If the demo release enables terrain, merge the reviewed provider and verify tile checksums, surface height assumptions, failed-ray behavior, cache isolation and local staging under AWS resource limits. Get Atanu's independent validation before any measured accuracy claim.
+- [ ] If the public demo enables terrain, approve publishing the terrain image, verify its digest and checksummed catalog in AWS, and smoke both cities, the missing-data path and SkyScan. The provider and packaged catalog were tested locally. Get Atanu's independent validation before any measured accuracy claim.
 - [ ] Scan the exact candidate OS image, inventory wheel-bundled libraries and triage applicable findings. Review least-privilege access and rollback readiness with Soumik.
 - [ ] Verify real city analyses, SkyScan replay, map attribution, HTTPS, mobile layout, throttling, cold start and fallback behavior on the approved deployment. Keep unresolved tests in the tracker.

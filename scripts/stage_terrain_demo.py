@@ -1,8 +1,10 @@
 """Stage and verify two public Copernicus demo tiles in the ignored local cache."""
 
+import argparse
 import hashlib
 import json
 import re
+import shutil
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.request import urlopen
@@ -10,6 +12,7 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "fixtures" / "terrain_demo_manifest.json"
 DIRECTORY = ROOT / ".cache" / "dhoopdry-terrain" / "tiles"
+IMAGE_CATALOG = ROOT / "backend" / "terrain-assets"
 SOURCE = "https://copernicus-dem-30m.s3.amazonaws.com/"
 
 
@@ -21,8 +24,14 @@ def verify(path, tile):
 
 
 def main():
-    manifest = json.loads(MANIFEST.read_bytes())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--for-image", action="store_true", help="Stage the verified catalog in the Docker build context")
+    args = parser.parse_args()
+    manifest_bytes = MANIFEST.read_bytes()
+    manifest = json.loads(manifest_bytes)
     DIRECTORY.mkdir(parents=True, exist_ok=True)
+    if args.for_image:
+        (IMAGE_CATALOG / "tiles").mkdir(parents=True, exist_ok=True)
     for tile in manifest["tiles"]:
         stem = tile["stem"]
         if not re.fullmatch(r"Copernicus_DSM_COG_10_[NS]\d{2}_00_[EW]\d{3}_00_DEM", stem):
@@ -46,7 +55,16 @@ def main():
                     temp.close()
                     staged.unlink(missing_ok=True)
         verify(path, tile)
+        if args.for_image:
+            destination = IMAGE_CATALOG / "tiles" / path.name
+            if not destination.exists():
+                shutil.copyfile(path, destination)
+            verify(destination, tile)
         print(f"Verified {path.name}")
+    (DIRECTORY.parent / "manifest.json").write_bytes(manifest_bytes)
+    if args.for_image:
+        (IMAGE_CATALOG / "manifest.json").write_bytes(manifest_bytes)
+        shutil.copyfile(MANIFEST.with_name("COPERNICUS_NOTICE.txt"), IMAGE_CATALOG / "COPERNICUS_NOTICE.txt")
     canonical = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
     print(f"DHOOPDRY_TERRAIN_MANIFEST_SHA256={hashlib.sha256(canonical).hexdigest()}")
 
