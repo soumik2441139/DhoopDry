@@ -250,3 +250,35 @@ input[type="range"] {
 .panel {
   overflow-wrap: anywhere;
 }
+summary {
+  min-height: 46px;
+}
+:focus-visible,
+h1:focus-visible {
+  outline: 3px solid #286283;
+  outline-offset: 3px;
+}
+.actions [role="status"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.actions [role="status"]::before {
+  content: "";
+  height: 16px;
+  width: 16px;
+  border: 2px solid #aac2d0;
+  border-top-color: #19364b;
+  border-radius: 50%;
+  animation: turn 1s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .actions [role="status"]::before {
+    animation: none;
+  }
+}

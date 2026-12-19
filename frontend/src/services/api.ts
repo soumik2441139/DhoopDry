@@ -1,11 +1,30 @@
-﻿import type { components } from "../types/api.generated";
+import type { components } from "../types/api.generated";
 export type S = components["schemas"];
 export type Point = S["GeoLocation"];
 export const demo =
   import.meta.env.DEV && import.meta.env.VITE_DEV_FIXTURE_MODE === "true";
-const base = (
-  import.meta.env.VITE_BACKEND_URL || "http://localhost:8000"
-).replace(/\/$/, "");
+export function apiRoot(configured: string | undefined, development: boolean) {
+  const value =
+    configured?.trim() || (development ? "http://localhost:8000" : "");
+  if (!value) throw Error("The forecast service has not been configured.");
+  const url = new URL(value);
+  if (
+    (!development && url.protocol !== "https:") ||
+    !["http:", "https:"].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  )
+    throw Error(
+      "Invalid forecast service address. Check the deployment configuration.",
+    );
+  return (
+    url.origin +
+    url.pathname.replace(/\/+$/, "").replace(/\/api\/v1$/, "") +
+    "/api/v1"
+  );
+}
 export function message(e: unknown) {
   if (e instanceof DOMException && e.name === "TimeoutError")
     return "Request timed out. Try again.";
@@ -20,10 +39,11 @@ export function message(e: unknown) {
     .join(" · ");
 }
 async function request(path: string, signal: AbortSignal, body?: unknown) {
+  const root = apiRoot(import.meta.env.VITE_BACKEND_URL, import.meta.env.DEV);
   for (let attempt = 0; ; attempt++) {
     signal.throwIfAborted();
     try {
-      const response = await fetch(base + "/api/v1/" + path, {
+      const response = await fetch(root + "/" + path, {
         signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
         ...(body
           ? {
@@ -38,7 +58,11 @@ async function request(path: string, signal: AbortSignal, body?: unknown) {
         continue;
       }
       const data = await response.json().catch(() => {
-        throw Error("Invalid service response");
+        throw Error(
+          "Forecast service returned an unreadable response (HTTP " +
+            response.status +
+            ").",
+        );
       });
       if (!response.ok) throw data;
       return { status: response.status, data };
@@ -104,5 +128,16 @@ export async function scan(
   if (import.meta.env.DEV && demo)
     return (await import("../../../fixtures/skyscan_profile.json"))
       .data as S["SkyScanProfile"];
-  return (await request("skyscan/profile", signal, body)).data;
+  const reply = await request("skyscan/profile", signal, body);
+  if (reply.status === 202)
+    throw Error(
+      "Calibration is queued. Keep your measurements and try again later.",
+    );
+  if (
+    !reply.data?.profile_id ||
+    !reply.data.horizon ||
+    !Array.isArray(reply.data.warnings)
+  )
+    throw Error("Incomplete horizon profile. Please retry.");
+  return reply.data;
 }

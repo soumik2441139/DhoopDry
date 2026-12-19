@@ -1,4 +1,4 @@
-﻿import { Scan } from "./Scan";
+import { Scan } from "./Scan";
 import { lazy, Suspense } from "react";
 import { Results, Method, date } from "./Results";
 const SpotMap = lazy(() => import("./Map"));
@@ -183,7 +183,17 @@ function App() {
                   <>
                     <h2>
                       {date(result.recommendation.window_start)} –{" "}
-                      {date(result.recommendation.window_end)}
+                      {new Date(
+                        result.recommendation.window_start,
+                      ).toDateString() ===
+                      new Date(result.recommendation.window_end).toDateString()
+                        ? new Date(
+                            result.recommendation.window_end,
+                          ).toLocaleTimeString("en-GB", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })
+                        : date(result.recommendation.window_end)}
                     </h2>
                     <p>{result.recommendation.explanation}</p>
                   </>

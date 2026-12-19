@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Map,
   Marker,
@@ -57,7 +57,7 @@ export default function SpotMap({
           if (
             key &&
             u.protocol === "https:" &&
-            /^maps\.geo\.[a-z0-9-]+\.amazonaws\.com$/.test(u.hostname)
+            /^maps\.geo\.[a-z0-9-]+\.(?:amazonaws\.com|api\.aws)$/.test(u.hostname)
           ) {
             u.searchParams.set("key", key);
             return { url: u.href };

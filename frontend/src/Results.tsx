@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { validation, message, type S } from "./services/api";
 export const date = (v: string) =>
   new Date(v).toLocaleString("en-GB", {
@@ -51,6 +51,10 @@ export function Method({ data }: { data?: S["AnalysisResult"] }) {
             Sources · {data.model.model_version} ·{" "}
             {data.model.validation_status}
           </h3>
+          <p>
+            {data.uncertainty.explanation}{" "}
+            {data.uncertainty.missing_inputs.join(", ")}
+          </p>
           <Source item={data.weather.provenance} />
           {data.provenance.map((item, i) => (
             <Source key={i} item={item} />
@@ -136,8 +140,8 @@ export function Results({
         <button onClick={edit}>Edit location or spots</button>
       </div>
       <p>
-        Relative drying opportunity · Higher is better. Select a spot to explore
-        its hours.
+        Drying conditions · Higher is better. Select a spot to explore its
+        hours.
       </p>
       <div className="flex flex-wrap gap-2">
         {d.spots.map((s) => (
@@ -152,7 +156,7 @@ export function Results({
           </button>
         ))}
       </div>
-      <p>{spot.geometry_assumptions.join(" ")}</p>
+      <p>{spot.geometry_assumptions.join(" · ")}</p>
       {times.length ? (
         <>
           <h3>
@@ -216,10 +220,12 @@ export function Results({
       ) : (
         <p>Hourly data unavailable.</p>
       )}
-      <h3>Forecast limits</h3>
-      <p>
-        {d.uncertainty.explanation} {d.uncertainty.missing_inputs.join(", ")}
-      </p>
+      <details>
+        <summary>Forecast limits</summary>
+        <p>
+          {d.uncertainty.explanation} {d.uncertainty.missing_inputs.join(", ")}
+        </p>
+      </details>
     </section>
   );
 }

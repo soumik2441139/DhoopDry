@@ -1,4 +1,4 @@
-﻿# Frontend handoff · Sagnik → Soumik
+# Frontend handoff · Sagnik → Soumik
 
 Review the sagnik branch against integration/dhoopdry. Changes are confined to frontend/. Keep the frozen OpenAPI 1.0.0 contract. The backend on main or sagnik alone is a Phase 0 stub.
 
@@ -17,10 +17,10 @@ For Vite, configure frontend/.env.local and restart or rebuild. All VITE_ values
 
 | Variable | Purpose |
 |---|---|
-| VITE_BACKEND_URL | API origin, default http://localhost:8000. The client appends /api/v1. |
+| VITE_BACKEND_URL | Required HTTPS API address in production. Supply the Gateway origin with its stage path if applicable. A trailing /api/v1 is accepted. Local development defaults to http://localhost:8000. |
 | VITE_DEV_FIXTURE_MODE | Set to true only for a labelled fixed example. Defaults off. Production excludes fixture imports. |
 | VITE_MAP_STYLE_URL | Complete MapLibre style URL supplied by the team, including the desired basemap layers and attribution. Required for production mapping. |
-| VITE_AMAZON_LOCATION_API_KEY | Optional browser map key restricted to approved origins and map read operations. Only appended to HTTPS maps.geo.REGION.amazonaws.com requests. Never supply IAM secrets. |
+| VITE_AMAZON_LOCATION_API_KEY | Optional browser map key restricted to approved origins and map read operations. Only appended to HTTPS Maps hosts under amazonaws.com or api.aws. Never supply IAM secrets. |
 
 Opening the map fetches the viewed area from the map provider. Development without a style uses attributed OpenStreetMap raster tiles for small interactive tests only. Follow the [tile policy](https://operations.osmfoundation.org/policies/tiles/). No bulk downloads, prefetch or offline packs. Without a style in production or WebGL support, use the location inputs. Overlapping pins share a location until individually placed. Basemap features are context only.
 
@@ -51,3 +51,10 @@ Before release, verify the configured AWS map, production CORS, camera and compa
 ## Verification record
 
 Chromium passed 11 isolated tests and one live test using LIVE_CITY=Delhi against integration commit 2d6d254. The default Bhubaneswar run exposed a provider wind direction of 360° rejected by WeatherHour. Reported on PR #1. Recheck the default city after the provider fix. The map test checks canvas or fallback with tile traffic blocked. Physical sensors and AWS map credentials remain unverified.
+
+## Amplify Hosting
+
+Choose the integration revision containing the frontend. Set the monorepo app root to `frontend` and use Node.js 22. From that directory, install with `npm ci` and build with `npm run build`. Publish `dist` with the pattern `**/*`. Preserve repository-level access during the build because generated types and development fixtures come from the monorepo. Set VITE_BACKEND_URL in the Amplify build environment and rebuild after changes. Configure the optional map settings above. For SPA deep links, rewrite extensionless application paths to /index.html with status 200 and serve asset paths directly.
+
+Soumik should allow the exact Amplify HTTPS origin in API Gateway CORS for GET, POST, OPTIONS and Content-Type. On the hosted origin, check the preflight, both city forecasts, spot comparisons, manual horizon submission, provider errors and map attribution. On a physical phone, deny camera permission, correct a manual sample, then grant permission and confirm the preview stops when closed. Asynchronous SkyScan needs a profile-shaped job result in the public contract before the browser can apply a queued calibration.
+Local staging-candidate verification against cf146dd passed for real Delhi and Bhubaneswar forecasts, including the corrected north wind bearing. Six targeted Chromium checks passed for Bhubaneswar, queued results, mobile comparison, manual SkyScan and the two failure cases. The additional Delhi live check passed. A four-bearing calibration returned HTTP 200 with 72 normalized samples. TypeScript, lint, client configuration checks and Vite production build passed. Repeat these checks on AWS once the URL and map settings are available.

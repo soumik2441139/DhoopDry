@@ -1,4 +1,4 @@
-﻿import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 const sample = (name: string) =>
   JSON.parse(readFileSync("../fixtures/" + name + ".json", "utf8")).data;
@@ -77,6 +77,10 @@ test("manual SkyScan", async ({ page }) => {
     await page.getByLabel("Elevation °").fill(String(el));
     await page.getByText("Save direction").click();
   }
+  await page.getByRole("button", {name:"0° → 5° · Edit",exact:true}).click();
+  await page.getByLabel("Elevation °").fill("12");
+  await page.getByText("Save correction").click();
+  await expect(page.getByRole("button",{name:"0° → 12° · Edit",exact:true})).toBeVisible();
   await page.getByLabel(/Measurement uncertainty/).fill("4");
   await page.getByText("Apply horizon").click();
   await expect(page.getByText(/Horizon applied/)).toBeVisible();

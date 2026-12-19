@@ -1,4 +1,4 @@
-﻿import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import { message, scan, type S, type Point } from "./services/api";
 function Guide() {
   const video = useRef<HTMLVideoElement>(null),
@@ -7,6 +7,7 @@ function Guide() {
     [reading, read] = useState(""),
     [preview, show] = useState(false);
   const live = useRef(true);
+  const [starting, setStarting] = useState(false);
   const stream = useRef<MediaStream | null>(null);
   function orientation(e: DeviceOrientationEvent) {
     const heading =
@@ -34,6 +35,8 @@ function Guide() {
     [],
   );
   async function start() {
+    setStarting(true);
+    set("");
     try {
       const sensor =
         window.DeviceOrientationEvent as typeof DeviceOrientationEvent & {
@@ -72,12 +75,15 @@ function Guide() {
       }
     } catch {
       set("Preview unavailable. Enter measurements manually.");
+    } finally {
+      if (live.current) setStarting(false);
     }
   }
   return (
     <div>
       <button
         type="button"
+        disabled={starting}
         onClick={
           preview
             ? () => {
@@ -88,7 +94,11 @@ function Guide() {
             : start
         }
       >
-        {preview ? "Stop preview" : "Camera & compass"}
+        {starting
+          ? "Opening sensors…"
+          : preview
+            ? "Stop preview"
+            : "Camera & compass"}
       </button>
       <div className="relative max-w-sm" hidden={!preview}>
         <video className="w-full" autoPlay playsInline muted ref={video} />
@@ -114,6 +124,7 @@ export function Scan({
   save: (profile: S["SkyScanProfile"]) => void;
 }) {
   const [samples, update] = useState<S["ObstructionSample"][]>([]);
+  const [editing, setEditing] = useState<number>();
   const [az, a] = useState("0"),
     [el, b] = useState(""),
     [unc, u] = useState(""),
@@ -169,23 +180,36 @@ export function Scan({
         disabled={!az || !el || +az < 0 || +az >= 360 || Math.abs(+el) > 90}
         onClick={() => {
           update([
-            ...samples.filter((s) => s.azimuth_deg !== +az),
+            ...samples.filter(
+              (s) => s.azimuth_deg !== +az && s.azimuth_deg !== editing,
+            ),
             { azimuth_deg: +az, elevation_deg: +el },
           ]);
+          setEditing(undefined);
           a(String((+az + 90) % 360));
           b("");
         }}
       >
-        Save direction
+        {editing === undefined ? "Save direction" : "Save correction"}
       </button>
+      {samples.length > 0 && (
+        <p>
+          Select a saved measurement to correct it, then save the direction
+          again.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2 my-3">
         {samples.map((s) => (
           <button
             type="button"
             key={s.azimuth_deg}
-            onClick={() => update(samples.filter((x) => x !== s))}
+            onClick={() => {
+              a(String(s.azimuth_deg));
+              b(String(s.elevation_deg));
+              setEditing(s.azimuth_deg);
+            }}
           >
-            {s.azimuth_deg}° → {s.elevation_deg}° ×
+            {s.azimuth_deg}° → {s.elevation_deg}° · Edit
           </button>
         ))}
       </div>
@@ -201,7 +225,9 @@ export function Scan({
       <button
         type="button"
         className="my-3"
-        disabled={samples.length < 3 || !unc || +unc < 0}
+        disabled={
+          editing !== undefined || samples.length < 3 || !unc || +unc < 0
+        }
         onClick={submit}
       >
         {busy ? "Submitting…" : "Apply horizon"}
