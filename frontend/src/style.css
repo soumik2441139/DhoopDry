@@ -28,3 +28,10 @@ label,input,select{width:100%;min-width:0}
 [role=alert]{color:#913821;background:#fff2e8;padding:12px;border-radius:12px}
 @media(max-width:850px){.columns{grid-template-columns:1fr;gap:22px}.hero{background-size:auto 75%}.actions{flex-direction:column}.primary{width:100%}}
 @media(max-width:650px){header{margin-bottom:16px}header .wrap{min-height:64px}.hero{background-size:100% auto;padding:24px 22px 46%}.hero>div{max-width:100%}.hero p{font-size:14px}.panel{padding:18px}.spot{font-size:12px}button,select{padding:8px}.logo{font-size:21px}}
+article{background:#f2f6f9;border-radius:14px;padding:16px;overflow-wrap:anywhere}
+h3{font-weight:800;margin-top:16px;font-size:18px}
+.chart{display:flex;align-items:end;gap:3px;height:110px;margin-top:20px}
+.chart button{flex:1;padding:0;min-height:3px;min-width:0;border:none;border-radius:5px}
+input[type=range]{accent-color:#234661;padding:0}
+.maplibregl-map button{min-height:0}
+.panel{overflow-wrap:anywhere}
