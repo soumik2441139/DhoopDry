@@ -1,0 +1,20 @@
+{
+  "dataset": "Copernicus DEM GLO-30 Public (DSM, EGM2008)",
+  "source": "https://registry.opendata.aws/copernicus-dem/",
+  "tiles": [
+    {
+      "stem": "Copernicus_DSM_COG_10_N20_00_E085_00_DEM",
+      "bytes": 47713048,
+      "sha256": "de5c6c9fb88889fe7341f2f04db1b7b66ec6bf44a688e1a862264944a5790a13"
+    },
+    {
+      "stem": "Copernicus_DSM_COG_10_N28_00_E077_00_DEM",
+      "bytes": 41680243,
+      "sha256": "a8e69d432869bf85a63b7cfcaa61b5a770c7705125b3cfde9b892d65dfed98b4"
+    }
+  ],
+  "scenarios": [
+    {"name": "Bhubaneswar", "latitude": 20.2961, "longitude": 85.8245},
+    {"name": "Delhi", "latitude": 28.6139, "longitude": 77.209}
+  ]
+}

@@ -20,13 +20,13 @@ flowchart LR
 
 Local development runs FastAPI with a process-local weather cache and a persistent SQLite profile store. Deployed mode requires separate DynamoDB weather and profile tables. Weather cache keys contain H3 region plus coordinates. Profile retrieval also requires the bearer capability. The application checks expiry before returning a record.
 
-Atanu's `GeoProvider` will supply terrain and building evidence. Until a provider is connected, the API supports user-supplied horizon samples and SkyScan calibration, and reports terrain/building data as missing. A recommendation uses real forecast weather, pvlib solar position, geometric shadow adjustment, and an explicitly unvalidated relative opportunity index. The frontend can display results without mandatory login or AWS credentials in local development.
+The optional terrain service in `backend/app/horizon/terrain.py` adapts the directional rays from Sagnik's Copernicus provider without changing the frozen `GeoProvider` protocol. It initializes the catalog and native libraries on the first explicit terrain request. A complete, versioned dataset profile can be supplied to analysis with the existing inline horizon field. An incomplete or unavailable terrain profile returns `503 missing_geometry`. Manual SkyScan remains independent and takes precedence when manual samples are supplied in combined mode. A recommendation uses forecast weather, pvlib solar position and an unvalidated opportunity index. AWS analysis never pulls terrain objects automatically.
 
 CDK publishes the Lambda image through its bootstrap ECR repository. The Mumbai stack declares API Gateway, Lambda, DynamoDB, private S3, IAM, CloudWatch and tracing. Opt-in analysis jobs use FIFO SQS with a DLQ. A conditional DynamoDB lease fences result writes, and larger outputs use private S3. An optional schedule refreshes one demo forecast. Amplify and Amazon Location are configured separately once frontend integration is ready. [Service inventory](AWS_SERVICE_INVENTORY.md)
 
 ## Current integration limits
 
-- `sagnik` has a planner and job polling. Combined browser acceptance remains pending.
-- `atanu` has only the frozen provider interface; there is no real terrain or building adapter yet.
+- Hosted planner and manual SkyScan already passed lightweight acceptance. Automatic terrain selection in the planner remains pending.
+- PR #2 supplies a real local DSM provider. The integration adapter was tested with that exact revision mounted locally. The provider PR is still separate, the registry defaults to off, and independent validation by Atanu is pending.
 - Staging verified DynamoDB profile retrieval through analysis. Job persistence requires a separate enabled staging check.
 - Scientific validation and physical fabric experiments are pending. The preliminary historical results in the master brief are not reproduced in this repository.

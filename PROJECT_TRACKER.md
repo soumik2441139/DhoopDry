@@ -10,7 +10,8 @@ Statuses: Pending, In progress, Implemented, Tested, Blocked, Deployed. Evidence
 | Soumik | Persistent SkyScan, DynamoDB forecast cache and request limits | Tested | SQLite persistence, simulated DynamoDB operations and basic API limits pass locally |
 | Soumik | Optional analysis jobs and forecast refresh | Implemented | Basic submission idempotency test passes. SQS, S3 and Scheduler cloud integration remains pending |
 | Sagnik | Frontend application | Deployed | PR #1 commits integrated through `913014f`. Amplify staging hosts the combined app with Amazon Location maps |
-| Atanu | Geospatial providers | In review | Copernicus candidate in PR #2 passed five tests using the staging image. Awaiting endpoint wiring, trusted tile delivery and independent validation |
+| Atanu | Geospatial providers | In review | Copernicus candidate in PR #2 passed five provider tests using the staging image. Awaiting PR review, trusted AWS tile delivery and independent validation |
+| Soumik | Terrain endpoint and release rehearsal | Tested locally | Opt-in terrain adapter consumed exact PR #2 revision with verified public tiles for Delhi and Bhubaneswar. Missing coverage returned 503. Provider merge, independent review and AWS tile delivery remain pending |
 | Scientific validation | Empirical experiments | Pending | Paired fabric protocol prepared. No measured drying results |
 | AWS infrastructure | Mumbai backend staging template | Tested | TypeScript check and CDK synth passed with default and optional paths |
 | AWS infrastructure | Lambda image and local invocation | Tested | At 6d54ff2, Python 3.12 amd64 image built, GDAL 3.12.2 imported, and read-only Lambda emulator passed health, refresh, live weather, analysis, horizon and error checks. CI run 50528789951 passed four jobs |

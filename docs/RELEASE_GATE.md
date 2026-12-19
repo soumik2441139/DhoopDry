@@ -9,3 +9,11 @@ The public staging browser passed Delhi and Bhubaneswar analysis, SkyScan refere
 ## Deployment privilege gate
 
 Before final release, complete the [CDK role migration](security/CDK_REMEDIATION_PLAN.md) under explicit approval. Record the stack's new RoleARN, approved change set, unchanged stateful resource IDs and image digest, tested recovery access, and live staging smoke results. Retire legacy privileges only after confirming other bootstrap consumers and recovery coverage. Simulations satisfy preparation evidence. They do not satisfy the live migration gate.
+
+## Submission checklist
+
+- [ ] Record the reviewed integration commit, immutable backend image digest, frontend build/job, public URL and expected API stage. Preserve the frozen contract.
+- [ ] Attach the reproducible two-city demo and Copernicus attribution from [the terrain rehearsal](DEPLOYMENT.md#local-terrain-release-rehearsal). Label the forecast as live model output and the terrain result as an unvalidated DSM estimate. Include a missing-coverage example and a manual SkyScan fallback.
+- [ ] If the demo release enables terrain, merge the reviewed provider and verify tile checksums, surface height assumptions, failed-ray behavior, cache isolation and local staging under AWS resource limits. Get Atanu's independent validation before any measured accuracy claim.
+- [ ] Scan the exact candidate OS image, inventory wheel-bundled libraries and triage applicable findings. Review least-privilege access and rollback readiness with Soumik.
+- [ ] Verify real city analyses, SkyScan replay, map attribution, HTTPS, mobile layout, throttling, cold start and fallback behavior on the approved deployment. Keep unresolved tests in the tracker.

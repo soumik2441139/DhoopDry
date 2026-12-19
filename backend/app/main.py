@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from app.cache.aws import CacheStorageError, DynamoWeatherCache
 from app.core.profiles import ProfileStorageError, repository_from_environment
 from app.horizon.engine import angle_at, profile, sky_view_factor
+from app.horizon.terrain import TerrainService, TerrainUnavailable
 from app.schemas.generated import (
     AnalysisRequest,
     AnalysisResult,
@@ -45,6 +46,7 @@ else:
 app.state.weather = OpenMeteoWeather(cache=weather_cache)
 app.state.profiles = repository_from_environment()
 app.state.jobs = AnalysisJobs() if os.getenv("QUEUE_URL") else None
+app.state.terrain = TerrainService.from_environment()
 app.state.last_weather_success = None
 logger = logging.getLogger(__name__)
 
@@ -135,8 +137,17 @@ def horizon(request: Request, body: HorizonRequest):
     if (body.terrain_radius_m > 10000 or body.azimuth_resolution_deg < 1
             or len(body.obstruction_samples or []) > 72):
         return failure(request, "invalid_horizon_configuration", "Geometry request exceeds processing limits", 422)
-    if body.geometry_source not in ("manual", "combined") or not body.obstruction_samples:
-        return failure(request, "missing_geometry", "Manual geometry is required until geospatial providers are integrated", 503)
+    if body.geometry_source == "building":
+        return failure(request, "missing_geometry", "Building-scale geometry is unavailable", 503)
+    if body.geometry_source == "terrain" or (body.geometry_source == "combined" and not body.obstruction_samples):
+        try:
+            return app.state.terrain.horizon(body)
+        except TerrainUnavailable as exc:
+            return failure(request, "missing_geometry", str(exc), 503, exc.retryable)
+        except ValueError as exc:
+            return failure(request, "invalid_horizon_configuration", str(exc), 422)
+    if not body.obstruction_samples:
+        return failure(request, "missing_geometry", "Manual horizon samples are required", 503)
     try:
         source = profile(body.obstruction_samples)
         azimuths = range(0, 360, max(1, round(body.azimuth_resolution_deg)))
