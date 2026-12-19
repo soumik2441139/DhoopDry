@@ -73,14 +73,36 @@ test("manual SkyScan", async ({ page }) => {
   });
   await page.getByText(/SkyScan ·/).click();
   await page.getByText("Calibrate Rooftop").click();
+  await page.evaluate(() => {
+    Object.defineProperty(window, "DeviceOrientationEvent", {
+      value: undefined,
+      configurable: true,
+    });
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      value: async () => {
+        throw new DOMException("Denied", "NotAllowedError");
+      },
+    });
+  });
+  await page.getByRole("button", { name: "Camera & compass" }).click();
+  await expect(page.getByText(/Preview unavailable/)).toBeVisible();
+  await expect(page.getByText(/Compass unavailable/)).toBeVisible();
+  await page.getByLabel("Elevation °").fill("91");
+  await expect(
+    page.getByRole("button", { name: "Save direction" }),
+  ).toBeDisabled();
   for (const el of [5, 10, 20]) {
     await page.getByLabel("Elevation °").fill(String(el));
     await page.getByText("Save direction").click();
   }
-  await page.getByRole("button", {name:"0° → 5° · Edit",exact:true}).click();
+  await page
+    .getByRole("button", { name: "0° → 5° · Edit", exact: true })
+    .click();
   await page.getByLabel("Elevation °").fill("12");
   await page.getByText("Save correction").click();
-  await expect(page.getByRole("button",{name:"0° → 12° · Edit",exact:true})).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "0° → 12° · Edit", exact: true }),
+  ).toBeVisible();
   await page.getByLabel(/Measurement uncertainty/).fill("4");
   await page.getByText("Apply horizon").click();
   await expect(page.getByText(/Horizon applied/)).toBeVisible();

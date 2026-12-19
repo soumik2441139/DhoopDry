@@ -44,7 +44,7 @@ async function request(path: string, signal: AbortSignal, body?: unknown) {
     signal.throwIfAborted();
     try {
       const response = await fetch(root + "/" + path, {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(40000)]),
         ...(body
           ? {
               method: "POST",
@@ -64,7 +64,15 @@ async function request(path: string, signal: AbortSignal, body?: unknown) {
             ").",
         );
       });
-      if (!response.ok) throw data;
+      if (!response.ok) {
+        if (response.status === 429)
+          throw {
+            ...data,
+            message:
+              "The forecast service is busy. Wait a moment, then try again.",
+          };
+        throw data;
+      }
       return { status: response.status, data };
     } catch (e) {
       if (!body && !attempt && e instanceof TypeError) {

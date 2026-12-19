@@ -85,6 +85,9 @@ export default function SpotMap({
   useEffect(() => {
     if (!map) return;
     map.jumpTo({ center: [point.longitude, point.latitude] });
+  }, [map, point.latitude, point.longitude]);
+  useEffect(() => {
+    if (!map) return;
     const marks = Object.entries({ Location: point, ...pins }).map(
       ([name, p], i) => {
         const marker = new Marker({ color: i ? "#ba5900" : "#214860" })
