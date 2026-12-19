@@ -1,0 +1,9 @@
+{
+  "fixture_label": "SYNTHETIC DEVELOPMENT DATA \u2014 NOT LIVE",
+  "data": {
+    "code": "missing_weather_data",
+    "message": "Synthetic weather source unavailable",
+    "request_id": "synthetic-request",
+    "retryable": false
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "fixture_label": "SYNTHETIC DEVELOPMENT DATA \u2014 NOT LIVE",
+  "data": {
+    "job_id": "synthetic-job",
+    "poll_url": "/api/v1/jobs/synthetic-job",
+    "status": "queued"
+  }
+}

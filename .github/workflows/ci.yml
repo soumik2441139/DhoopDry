@@ -1,0 +1,27 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -e './backend[dev]' && pip install openapi-spec-validator
+      - run: python -m compileall -q backend/app && ruff check backend/app backend/tests scripts
+      - run: PYTHONPATH=backend pytest backend/tests validation/tests
+      - run: python -c "import json; from openapi_spec_validator import validate; validate(json.load(open('contracts/v1/openapi.yaml')))"
+      - run: python -m datamodel_code_generator --input contracts/v1/openapi.yaml --input-file-type openapi --output backend/app/schemas/generated.py --output-model-type pydantic_v2.BaseModel --target-python-version 3.11 --disable-timestamp && git diff --exit-code -- backend/app/schemas/generated.py
+      - run: python scripts/export_schemas.py && git diff --exit-code -- contracts/v1/schemas
+      - run: git grep -n -E 'BEGIN (RSA|OPENSSH) PRIVATE KEY|AKIA[0-9A-Z]{16}' -- ':!*.lock' && exit 1 || test $? -eq 1
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm, cache-dependency-path: frontend/package-lock.json}
+      - run: cd frontend && npm ci && npm run typecheck && npm run build && npm run contract:check
+
+
+
+

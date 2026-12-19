@@ -1,0 +1,38 @@
+{
+  "fixture_label": "SYNTHETIC DEVELOPMENT DATA \u2014 NOT LIVE",
+  "data": {
+    "location": {
+      "latitude": 20.2961,
+      "longitude": 85.8245
+    },
+    "forecast_hours": 24,
+    "spots": [
+      {
+        "spot_id": "roof",
+        "name": "Rooftop",
+        "type": "rooftop",
+        "observer_height_m": 12,
+        "geometry_assumptions": [
+          "Synthetic unobstructed example"
+        ],
+        "location": {
+          "latitude": 20.2961,
+          "longitude": 85.8245
+        }
+      },
+      {
+        "spot_id": "balcony",
+        "name": "Balcony",
+        "type": "balcony",
+        "observer_height_m": 4,
+        "geometry_assumptions": [
+          "Synthetic unobstructed example"
+        ],
+        "location": {
+          "latitude": 20.2961,
+          "longitude": 85.8245
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "fixture_label": "SYNTHETIC DEVELOPMENT DATA \u2014 NOT LIVE",
+  "data": {
+    "code": "missing_geometry",
+    "message": "No building data in synthetic coverage",
+    "request_id": "synthetic-request",
+    "retryable": false
+  }
+}

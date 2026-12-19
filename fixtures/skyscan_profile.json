@@ -1,0 +1,38 @@
+{
+  "fixture_label": "SYNTHETIC DEVELOPMENT DATA \u2014 NOT LIVE",
+  "data": {
+    "profile_id": "synthetic-profile",
+    "horizon": {
+      "samples": [
+        {
+          "azimuth_deg": 0,
+          "elevation_deg": 10
+        }
+      ],
+      "geometry_provenance": {
+        "classification": "synthetic_fixture",
+        "source": "DhoopDry test fixture",
+        "retrieved_at": "2026-01-01T10:00:00Z",
+        "dataset_resolution_m": null,
+        "dataset_age_hours": null,
+        "details": "Fabricated for development"
+      },
+      "resolution_deg": 10,
+      "sky_view_factor": null,
+      "missing_data": [],
+      "cache_status": "bypass",
+      "model_version": "synthetic-fixture"
+    },
+    "warnings": [
+      "Synthetic fixture"
+    ],
+    "geometry_provenance": {
+      "classification": "synthetic_fixture",
+      "source": "DhoopDry test fixture",
+      "retrieved_at": "2026-01-01T10:00:00Z",
+      "dataset_resolution_m": null,
+      "dataset_age_hours": null,
+      "details": "Fabricated for development"
+    }
+  }
+}

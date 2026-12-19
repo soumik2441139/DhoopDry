@@ -1,0 +1,103 @@
+{
+  "fixture_label": "SYNTHETIC DEVELOPMENT DATA \u2014 NOT LIVE",
+  "data": {
+    "job_id": "synthetic-job",
+    "status": "completed",
+    "result": {
+      "recommendation": {
+        "spot_id": "roof",
+        "window_start": "2026-01-01T10:00:00Z",
+        "window_end": "2026-01-01T15:00:00Z",
+        "explanation": "Synthetic illustration only"
+      },
+      "spots": [
+        {
+          "spot_id": "roof",
+          "relative_opportunity_score": 0.8,
+          "hourly_exposure": [
+            {
+              "timestamp": "2026-01-01T10:00:00Z",
+              "sunlit": true,
+              "incoming_radiation_wm2": 600,
+              "integrated_energy_whm2": 600
+            }
+          ],
+          "geometry_assumptions": [
+            "Synthetic unobstructed example"
+          ]
+        },
+        {
+          "spot_id": "balcony",
+          "relative_opportunity_score": 0.5,
+          "hourly_exposure": [
+            {
+              "timestamp": "2026-01-01T10:00:00Z",
+              "sunlit": true,
+              "incoming_radiation_wm2": 600,
+              "integrated_energy_whm2": 600
+            }
+          ],
+          "geometry_assumptions": [
+            "Synthetic unobstructed example"
+          ]
+        }
+      ],
+      "weather": {
+        "location": {
+          "latitude": 20.2961,
+          "longitude": 85.8245
+        },
+        "source_timestamp": "2026-01-01T10:00:00Z",
+        "retrieved_at": "2026-01-01T10:00:00Z",
+        "hours": [
+          {
+            "timestamp": "2026-01-01T10:00:00Z",
+            "temperature_c": 28,
+            "relative_humidity_pct": 60,
+            "dew_point_c": 19,
+            "wind_speed_mps": 2,
+            "wind_direction_deg": 90,
+            "cloud_cover_pct": 20,
+            "precipitation_mm": 0,
+            "precipitation_probability_pct": 10,
+            "direct_radiation_wm2": 500,
+            "diffuse_radiation_wm2": 100,
+            "solar_irradiance_wm2": 600
+          }
+        ],
+        "radiation_temporal_basis": "preceding_hour_average",
+        "provenance": {
+          "classification": "synthetic_fixture",
+          "source": "DhoopDry test fixture",
+          "retrieved_at": "2026-01-01T10:00:00Z",
+          "dataset_resolution_m": null,
+          "dataset_age_hours": null,
+          "details": "Fabricated for development"
+        },
+        "quality_notes": [
+          "Synthetic fixture"
+        ]
+      },
+      "provenance": [
+        {
+          "classification": "synthetic_fixture",
+          "source": "DhoopDry test fixture",
+          "retrieved_at": "2026-01-01T10:00:00Z",
+          "dataset_resolution_m": null,
+          "dataset_age_hours": null,
+          "details": "Fabricated for development"
+        }
+      ],
+      "model": {
+        "model_version": "synthetic-fixture",
+        "validation_status": "unvalidated"
+      },
+      "uncertainty": {
+        "explanation": "No scientific inference performed",
+        "missing_inputs": [],
+        "drying_time_status": "unavailable"
+      },
+      "cache_status": "bypass"
+    }
+  }
+}

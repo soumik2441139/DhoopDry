@@ -1,0 +1,1095 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "GeoLocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "latitude": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "longitude": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        }
+      },
+      "required": [
+        "latitude",
+        "longitude"
+      ]
+    },
+    "DataProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "classification": {
+          "type": "string",
+          "enum": [
+            "observed",
+            "weather_model",
+            "dataset_estimated",
+            "manually_configured",
+            "sensor_estimated",
+            "assumed",
+            "synthetic_fixture"
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "retrieved_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 with explicit timezone"
+        },
+        "dataset_resolution_m": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dataset_age_hours": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "details": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "classification",
+        "source",
+        "retrieved_at"
+      ]
+    },
+    "ModelMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model_version": {
+          "type": "string"
+        },
+        "validation_status": {
+          "type": "string",
+          "enum": [
+            "unvalidated",
+            "experimental",
+            "validated"
+          ]
+        }
+      },
+      "required": [
+        "model_version"
+      ]
+    },
+    "UncertaintyMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "explanation": {
+          "type": "string"
+        },
+        "missing_inputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "drying_time_status": {
+          "type": "string",
+          "enum": [
+            "unavailable",
+            "experimental",
+            "validated"
+          ]
+        }
+      },
+      "required": [
+        "explanation",
+        "missing_inputs"
+      ]
+    },
+    "ObstructionSample": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "azimuth_deg": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 360
+        },
+        "elevation_deg": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "uncertainty_deg": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "azimuth_deg",
+        "elevation_deg"
+      ]
+    },
+    "HorizonProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "samples": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObstructionSample"
+          }
+        },
+        "geometry_provenance": {
+          "$ref": "#/$defs/DataProvenance"
+        },
+        "resolution_deg": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sky_view_factor": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "missing_data": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cache_status": {
+          "type": "string",
+          "enum": [
+            "hit",
+            "miss",
+            "bypass"
+          ]
+        },
+        "model_version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "samples",
+        "geometry_provenance",
+        "model_version"
+      ]
+    },
+    "DryingSpot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spot_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "rooftop",
+            "courtyard",
+            "balcony",
+            "custom"
+          ]
+        },
+        "location": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GeoLocation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observer_height_m": {
+          "type": "number",
+          "minimum": 0
+        },
+        "orientation_deg": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 360
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "overhead_obstruction": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "horizon_profile_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "horizon_profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HorizonProfile"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "geometry_assumptions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "spot_id",
+        "name",
+        "type",
+        "observer_height_m",
+        "geometry_assumptions"
+      ]
+    },
+    "WeatherHour": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 with explicit timezone"
+        },
+        "temperature_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "relative_humidity_pct": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dew_point_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wind_speed_mps": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wind_direction_deg": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMaximum": 360
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cloud_cover_pct": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precipitation_mm": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precipitation_probability_pct": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "direct_radiation_wm2": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "diffuse_radiation_wm2": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "solar_irradiance_wm2": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "timestamp",
+        "temperature_c",
+        "relative_humidity_pct",
+        "dew_point_c",
+        "wind_speed_mps",
+        "wind_direction_deg",
+        "cloud_cover_pct",
+        "precipitation_mm",
+        "precipitation_probability_pct",
+        "direct_radiation_wm2",
+        "diffuse_radiation_wm2",
+        "solar_irradiance_wm2"
+      ]
+    },
+    "WeatherForecast": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "location": {
+          "$ref": "#/$defs/GeoLocation"
+        },
+        "source_timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 with explicit timezone"
+        },
+        "retrieved_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 with explicit timezone"
+        },
+        "hours": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WeatherHour"
+          }
+        },
+        "radiation_temporal_basis": {
+          "type": "string",
+          "enum": [
+            "instantaneous",
+            "preceding_hour_average",
+            "unknown"
+          ]
+        },
+        "provenance": {
+          "$ref": "#/$defs/DataProvenance"
+        },
+        "quality_notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "location",
+        "source_timestamp",
+        "retrieved_at",
+        "hours",
+        "radiation_temporal_basis",
+        "provenance",
+        "quality_notes"
+      ]
+    },
+    "SolarPosition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 with explicit timezone"
+        },
+        "azimuth_deg": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 360
+        },
+        "elevation_deg": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        }
+      },
+      "required": [
+        "timestamp",
+        "azimuth_deg",
+        "elevation_deg"
+      ]
+    },
+    "SolarExposure": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 with explicit timezone"
+        },
+        "sunlit": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "incoming_radiation_wm2": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "integrated_energy_whm2": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "timestamp",
+        "sunlit",
+        "incoming_radiation_wm2",
+        "integrated_energy_whm2"
+      ]
+    },
+    "AnalysisRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "location": {
+          "$ref": "#/$defs/GeoLocation"
+        },
+        "forecast_hours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 168
+        },
+        "spots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DryingSpot"
+          }
+        },
+        "fabric_category": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "initial_moisture_pct": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "desired_deadline": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "description": "ISO 8601 with explicit timezone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "horizon_profile_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "location",
+        "forecast_hours",
+        "spots"
+      ]
+    },
+    "DryingSpotResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spot_id": {
+          "type": "string"
+        },
+        "relative_opportunity_score": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hourly_exposure": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SolarExposure"
+          }
+        },
+        "geometry_assumptions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "spot_id",
+        "relative_opportunity_score",
+        "hourly_exposure",
+        "geometry_assumptions"
+      ]
+    },
+    "Recommendation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spot_id": {
+          "type": "string"
+        },
+        "window_start": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 with explicit timezone"
+        },
+        "window_end": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 with explicit timezone"
+        },
+        "explanation": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "spot_id",
+        "window_start",
+        "window_end",
+        "explanation"
+      ]
+    },
+    "AnalysisResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recommendation": {
+          "$ref": "#/$defs/Recommendation"
+        },
+        "spots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DryingSpotResult"
+          }
+        },
+        "weather": {
+          "$ref": "#/$defs/WeatherForecast"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DataProvenance"
+          }
+        },
+        "model": {
+          "$ref": "#/$defs/ModelMetadata"
+        },
+        "uncertainty": {
+          "$ref": "#/$defs/UncertaintyMetadata"
+        },
+        "cache_status": {
+          "type": "string",
+          "enum": [
+            "hit",
+            "miss",
+            "bypass"
+          ]
+        }
+      },
+      "required": [
+        "recommendation",
+        "spots",
+        "weather",
+        "provenance",
+        "model",
+        "uncertainty",
+        "cache_status"
+      ]
+    },
+    "JobAccepted": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "job_id": {
+          "type": "string"
+        },
+        "poll_url": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "queued"
+          ]
+        }
+      },
+      "required": [
+        "job_id",
+        "poll_url",
+        "status"
+      ]
+    },
+    "StructuredError": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "invalid_coordinates",
+            "missing_weather_data",
+            "missing_geometry",
+            "unsupported_coverage",
+            "invalid_horizon_configuration",
+            "provider_timeout",
+            "rate_limited",
+            "scientific_failure",
+            "unknown_job",
+            "expired_job",
+            "infrastructure_failure",
+            "not_implemented"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "details": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "request_id",
+        "retryable"
+      ]
+    },
+    "JobStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "job_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "running",
+            "completed",
+            "failed"
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnalysisResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StructuredError"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "job_id",
+        "status"
+      ]
+    },
+    "ValidationEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "not_started",
+            "in_progress",
+            "validated",
+            "inconclusive"
+          ]
+        },
+        "metrics": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "dataset_provenance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DataProvenance"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "component",
+        "method",
+        "status",
+        "metrics",
+        "dataset_provenance",
+        "limitations"
+      ]
+    },
+    "ValidationSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ValidationEvidence"
+          }
+        }
+      },
+      "required": [
+        "evidence"
+      ]
+    },
+    "HealthStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "live"
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ]
+    },
+    "ReadyStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "ready"
+          ]
+        },
+        "dependencies": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        }
+      },
+      "required": [
+        "status",
+        "dependencies"
+      ]
+    },
+    "HorizonRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "location": {
+          "$ref": "#/$defs/GeoLocation"
+        },
+        "observer_height_m": {
+          "type": "number",
+          "minimum": 0
+        },
+        "geometry_source": {
+          "type": "string",
+          "enum": [
+            "terrain",
+            "building",
+            "manual",
+            "combined"
+          ]
+        },
+        "obstruction_samples": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObstructionSample"
+          }
+        },
+        "azimuth_resolution_deg": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 90
+        },
+        "terrain_radius_m": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 50000
+        }
+      },
+      "required": [
+        "location",
+        "observer_height_m",
+        "geometry_source",
+        "azimuth_resolution_deg",
+        "terrain_radius_m"
+      ]
+    },
+    "SkyScanRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "location": {
+          "$ref": "#/$defs/GeoLocation"
+        },
+        "samples": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObstructionSample"
+          }
+        },
+        "measurement_uncertainty_deg": {
+          "type": "number",
+          "minimum": 0
+        },
+        "orientation_calibration": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "location",
+        "samples",
+        "measurement_uncertainty_deg"
+      ]
+    },
+    "SkyScanProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile_id": {
+          "type": "string"
+        },
+        "horizon": {
+          "$ref": "#/$defs/HorizonProfile"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "geometry_provenance": {
+          "$ref": "#/$defs/DataProvenance"
+        }
+      },
+      "required": [
+        "profile_id",
+        "horizon",
+        "warnings",
+        "geometry_provenance"
+      ]
+    }
+  },
+  "$ref": "#/$defs/SkyScanProfile"
+}
