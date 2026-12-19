@@ -1,1 +1,1 @@
-{"name":"dhoopdry-infrastructure","private":true,"scripts":{"synth":"cdk synth"},"dependencies":{"aws-cdk-lib":"^2.170.0","constructs":"^10.0.0"},"devDependencies":{"aws-cdk":"^2.170.0","typescript":"^5.7.0"}}
+{"name":"dhoopdry-infrastructure","private":true,"scripts":{"synth":"cdk synth --strict","typecheck":"tsc --noEmit"},"dependencies":{"aws-cdk-lib":"^2.170.0","constructs":"^10.0.0"},"devDependencies":{"aws-cdk":"^2.170.0","typescript":"^5.7.0","ts-node":"^10.9.2","@types/node":"^22.0.0"}}
