@@ -37,11 +37,12 @@ export class DhoopDryStack extends Stack {
       environment: { APP_ENV: 'production', S3_CACHE_BUCKET: cache.bucketName, S3_TERRAIN_BUCKET: terrain.bucketName,
         DYNAMODB_PROFILES_TABLE: profiles.tableName, DYNAMODB_WEATHER_CACHE_TABLE: weather.tableName,
         ALLOWED_ORIGINS: process.env.DHOOPDRY_ALLOWED_ORIGINS || '', DEV_FIXTURE_MODE: 'false' },
-      logGroup, tracing: lambda.Tracing.ACTIVE })
+      logGroup, loggingFormat: lambda.LoggingFormat.JSON, applicationLogLevelV2: lambda.ApplicationLogLevel.INFO,
+      tracing: lambda.Tracing.ACTIVE })
     profiles.grantReadWriteData(fn)
     weather.grantReadWriteData(fn)
     const api = new apigw.LambdaRestApi(this, 'Api', { handler: fn, proxy: true,
-      deployOptions: { tracingEnabled: true, metricsEnabled: true, throttlingRateLimit: 5, throttlingBurstLimit: 10 } })
+      deployOptions: { stageName: 'staging', tracingEnabled: true, metricsEnabled: true, throttlingRateLimit: 5, throttlingBurstLimit: 10 } })
     const dashboard = new cloudwatch.Dashboard(this, 'RuntimeDashboard')
     dashboard.addWidgets(
       new cloudwatch.GraphWidget({ title: 'API traffic and errors', left: [api.metricCount(), api.metricClientError(), api.metricServerError()] }),

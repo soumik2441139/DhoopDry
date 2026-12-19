@@ -6,6 +6,7 @@ from app.main import app
 from app.schemas.generated import GeoLocation
 
 api = Mangum(app, lifespan="off")
+api_loop = asyncio.new_event_loop()
 
 
 def handler(event, context):
@@ -18,4 +19,6 @@ def handler(event, context):
         location = GeoLocation.model_validate(event["location"])
         asyncio.run(app.state.weather.forecast(location, 24))
         return {"refreshed": True}
+    # asyncio.run() in a worker or refresh invocation clears the current loop.
+    asyncio.set_event_loop(api_loop)
     return api(event, context)

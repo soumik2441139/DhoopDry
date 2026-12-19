@@ -10,15 +10,19 @@ ROOT = Path(__file__).resolve().parents[1]
 URL = os.getenv("LAMBDA_SMOKE_URL", "http://127.0.0.1:9000") + "/2015-03-31/functions/function/invocations"
 
 
+def invoke_event(event):
+    request = urllib.request.Request(URL, data=json.dumps(event).encode(), method="POST")
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.load(response)
+
+
 def invoke(method, path, body=None, query=None):
     event = {"resource": "/{proxy+}", "path": path, "httpMethod": method, "headers": {
         "content-type": "application/json", "host": "localhost"}, "requestContext": {
         "stage": "prod", "identity": {"sourceIp": "127.0.0.1"}},
         "queryStringParameters": query, "body": json.dumps(body) if body is not None else None,
         "isBase64Encoded": False}
-    request = urllib.request.Request(URL, data=json.dumps(event).encode(), method="POST")
-    with urllib.request.urlopen(request, timeout=30) as response:
-        result = json.load(response)
+    result = invoke_event(event)
     return result["statusCode"], json.loads(result["body"])
 
 
@@ -39,6 +43,7 @@ location = {"latitude": 20.2961, "longitude": 85.8245}
 assert invoke("POST", "/api/v1/horizon", {"location": location, "observer_height_m": 2,
     "geometry_source": "manual", "azimuth_resolution_deg": 5, "terrain_radius_m": 500, "obstruction_samples": samples})[0] == 200
 if os.getenv("SMOKE_LIVE_WEATHER") == "true":
+    assert invoke_event({"task": "forecast_refresh", "location": location}) == {"refreshed": True}
     status, forecast = invoke("GET", "/api/v1/weather", query={**{key: str(value) for key, value in location.items()},
                                                               "forecast_hours": "48"})
     assert status == 200, (status, forecast.get("code"))
@@ -46,5 +51,5 @@ if os.getenv("SMOKE_LIVE_WEATHER") == "true":
     body.update(location=location, forecast_hours=48)
     status, analysis = invoke("POST", "/api/v1/analyze", body)
     assert status == 200 and analysis["weather"]["provenance"]["classification"] == "weather_model", status
-    print("Lambda live forecast and scientific analysis checks passed")
+    print("Lambda forecast refresh, live weather and scientific analysis checks passed")
 print("Lambda health, manual horizon and structured error checks passed")
