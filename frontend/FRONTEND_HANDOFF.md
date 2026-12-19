@@ -67,3 +67,4 @@ Direct AWS checks using the frontend API client returned two comparisons and 24 
 
 The localhost CORS preflight for http://127.0.0.1:5173 returned 400 Disallowed CORS origin. Soumik has the request ID. Hosted tests need the Amplify origin, deployed style and restricted browser-key settings. Check the map attribution, zoom, pan, markers, phone sensors and browser-to-AWS flow on the final hosted site.
 Development map smoke passed at a 390 px phone viewport. MapLibre rendered a 321 px canvas, showed OpenStreetMap attribution and two markers, and accepted zoom, pan and balcony pin placement. AWS map access and key restrictions still require the deployed style.
+Hosted closure is awaiting the Amplify URL from Soumik. On that origin, verify both city forecasts, a corrected SkyScan sample, attribution and pin placement, and portrait layout. Record the deployed frontend revision and exact browser origin with the results.
