@@ -1,5 +1,18 @@
 # Drying suitability score
 
+## Staging evidence
+
+The same 48-hour API requests used Rooftop, Balcony and Courtyard at identical coordinates within each city. Both versions reported unknown horizons for all three spots.
+
+| Location | `opportunity-heuristic-1` scores | `opportunity-heuristic-2` scores |
+|---|---|---|
+| Delhi | `1.0, 1.0, 1.0` | `0.4927934470848235, 0.4927934470848235, 0.4927934470848235` |
+| Bhubaneswar | `1.0, 1.0, 1.0` | `0.6811137080374521, 0.6811137080374521, 0.6811137080374521` |
+
+In the hosted 24-hour Bhubaneswar planner flow, the rooftop with a saved manual horizon scored `0.6792187511431588` and the balcony with an unknown horizon scored `0.6811137080374521`. Replaying the analysis with the stored rooftop profile ID passed.
+
+## Method
+
 `opportunity-heuristic-2` uses the existing OpenAPI v1.0.0 field `relative_opportunity_score`. Open-Meteo supplies hourly weather and horizontal radiation at the request location. pvlib evaluates solar position at the midpoint of each preceding forecast hour using each spot's coordinates. The horizon angle at the solar azimuth blocks the direct component when it meets or exceeds the solar elevation. The sky-view factor scales diffuse radiation using an isotropic sky approximation.
 
 For each daylight hour with sufficient weather, the raw index is:
