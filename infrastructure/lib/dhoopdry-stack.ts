@@ -13,6 +13,22 @@ import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch'
 import * as scheduler from 'aws-cdk-lib/aws-scheduler'
 import * as targets from 'aws-cdk-lib/aws-scheduler-targets'
 
+function hostedCorsOrigins(config: string | undefined): string {
+  const origins = (config || '').split(',').map(origin => origin.trim()).filter(Boolean)
+  for (const origin of origins) {
+    let parsed: URL
+    try {
+      parsed = new URL(origin)
+    } catch {
+      throw new Error('DHOOPDRY_ALLOWED_ORIGINS must contain exact HTTPS origins')
+    }
+    if (parsed.protocol !== 'https:' || parsed.origin !== origin || parsed.hostname.includes('*')) {
+      throw new Error('DHOOPDRY_ALLOWED_ORIGINS must contain exact HTTPS origins without paths or wildcards')
+    }
+  }
+  return [...new Set(origins)].join(',')
+}
+
 export class DhoopDryStack extends Stack {
   constructor(scope: Construct, id: string, props?: StackProps) {
     super(scope, id, props)
@@ -36,7 +52,7 @@ export class DhoopDryStack extends Stack {
       memorySize: 1024, timeout: Duration.seconds(25), architecture: lambda.Architecture.X86_64,
       environment: { APP_ENV: 'production', S3_CACHE_BUCKET: cache.bucketName, S3_TERRAIN_BUCKET: terrain.bucketName,
         DYNAMODB_PROFILES_TABLE: profiles.tableName, DYNAMODB_WEATHER_CACHE_TABLE: weather.tableName,
-        ALLOWED_ORIGINS: process.env.DHOOPDRY_ALLOWED_ORIGINS || '', DEV_FIXTURE_MODE: 'false' },
+        ALLOWED_ORIGINS: hostedCorsOrigins(process.env.DHOOPDRY_ALLOWED_ORIGINS), DEV_FIXTURE_MODE: 'false' },
       logGroup, loggingFormat: lambda.LoggingFormat.JSON, applicationLogLevelV2: lambda.ApplicationLogLevel.INFO,
       tracing: lambda.Tracing.ACTIVE })
     profiles.grantReadWriteData(fn)
