@@ -68,12 +68,14 @@ def analyze(request: AnalysisRequest, forecast: WeatherForecast, cache_status: s
             exposure.append(SolarExposure(timestamp=hour.timestamp, sunlit=sunlit,
                                           incoming_radiation_wm2=radiation,
                                           integrated_energy_whm2=radiation))
-            if hour.temperature_c is None or hour.relative_humidity_pct is None or hour.wind_speed_mps is None:
+            if (hour.temperature_c is None or hour.relative_humidity_pct is None
+                    or hour.wind_speed_mps is None or radiation is None):
+                missing.append(f"{spot.spot_id}: weather or radiation for {hour.timestamp.isoformat()}")
                 index_values.append(None)
                 continue
             vapour_deficit = vpd_kpa(hour.temperature_c, hour.relative_humidity_pct)
             wind_factor = 1 + min(hour.wind_speed_mps, 10) / 2
-            solar_factor = 1 + (radiation or 0) / 400 if radiation is not None else 1
+            solar_factor = 1 + radiation / 400
             rain = hour.precipitation_mm
             rain_probability = hour.precipitation_probability_pct
             # Shelter affects rain suitability only when explicitly configured by user.

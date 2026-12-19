@@ -74,3 +74,6 @@ def test_profile_and_relative_ranking():
     assert result.recommendation.spot_id == "clear"
     assert result.spots[0].relative_opportunity_score > result.spots[1].relative_opportunity_score
     assert result.uncertainty.drying_time_status == "unavailable"
+    forecast.hours[0].direct_radiation_wm2 = None
+    with pytest.raises(ValueError, match="No supported daylight"):
+        analyze(request, forecast, "miss")
