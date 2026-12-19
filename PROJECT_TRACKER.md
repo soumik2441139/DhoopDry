@@ -13,7 +13,7 @@ Statuses: Pending, In progress, Implemented, Tested, Blocked, Deployed. Evidence
 | Scientific validation | Empirical experiments | Pending | Paired fabric protocol prepared. No measured drying results |
 | AWS infrastructure | Mumbai backend staging template | Tested | TypeScript check and CDK synth passed with default and optional paths |
 | Integration | Backend, frontend and provider release | In progress | Phase 2 is on `soumik`. `integration/dhoopdry` remains at its previously tested backend baseline |
-| Deployment | AWS staging | Blocked | AWS CLI default token is invalid. Intended account and spending approval remain pending |
+| Deployment | AWS staging | Blocked | STS verified account 379795357351 in Mumbai. Template diff succeeded. CDK bootstrap, account confirmation and spending approval remain pending |
 | Demo and submission | Demo assets | Pending | Not started |
 
 December 20 checks are listed in [Pending validation](docs/PENDING_VALIDATION.md).

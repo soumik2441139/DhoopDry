@@ -46,4 +46,5 @@ if os.getenv("SMOKE_LIVE_WEATHER") == "true":
     body.update(location=location, forecast_hours=48)
     status, analysis = invoke("POST", "/api/v1/analyze", body)
     assert status == 200 and analysis["weather"]["provenance"]["classification"] == "weather_model", status
+    print("Lambda live forecast and scientific analysis checks passed")
 print("Lambda health, manual horizon and structured error checks passed")
