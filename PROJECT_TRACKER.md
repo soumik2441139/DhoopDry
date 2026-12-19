@@ -5,12 +5,16 @@ Statuses: Pending, In progress, Implemented, Tested, Blocked, Deployed. Evidence
 | Area | Task | Status | Evidence |
 |---|---|---|---|
 | Phase 0 | Repository, contract, scaffolds, branches | Tested | Contract v1.0.0 and five remote branches; baseline CI passed |
-| Soumik | Weather, solar, manual horizon, comparative analysis, SkyScan | Tested | Live Open-Meteo and analysis smoke succeeded; 13 automated tests pass; validation remains pending |
-| Sagnik | Frontend application | Pending | Shell only |
+| Soumik | Weather, solar, manual horizon, comparative analysis, SkyScan | Tested | 18 backend and provider tests pass with the Phase 2 changes. Expanded validation is pending |
+| Soumik | Persistent SkyScan, DynamoDB forecast cache and request limits | Tested | SQLite persistence, simulated DynamoDB operations and basic API limits pass locally |
+| Soumik | Optional analysis jobs and forecast refresh | Implemented | Basic submission idempotency test passes. SQS, S3 and Scheduler cloud integration remains pending |
+| Sagnik | Frontend application | Implemented | Remote `2a2bd43` planner builds in a detached checkout. Combined browser acceptance is pending |
 | Atanu | Geospatial providers | Pending | Interface only |
-| Scientific validation | Empirical experiments | Pending | No metrics |
-| AWS infrastructure | CDK core stack | Tested | TypeScript check and CDK synth passed; Docker daemon unavailable, no deployment |
-| Integration | Backend and infrastructure into integration branch | In progress | Soumik branch CI passed; integration verification pending |
-| Deployment | AWS release | Pending | Not deployed |
+| Scientific validation | Empirical experiments | Pending | Paired fabric protocol prepared. No measured drying results |
+| AWS infrastructure | Mumbai backend staging template | Tested | TypeScript check and CDK synth passed with default and optional paths |
+| Integration | Backend, frontend and provider release | In progress | Phase 2 is on `soumik`. `integration/dhoopdry` remains at its previously tested backend baseline |
+| Deployment | AWS staging | Blocked | AWS CLI default token is invalid. Intended account and spending approval remain pending |
 | Demo and submission | Demo assets | Pending | Not started |
+
+December 20 checks are listed in [Pending validation](docs/PENDING_VALIDATION.md).
 

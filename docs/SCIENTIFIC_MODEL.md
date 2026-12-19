@@ -9,3 +9,5 @@ Vapour pressure deficit is in kPa: `es = 0.6108 × exp(17.27T/(T+237.3))`; `VPD 
 The model uses the request's regional weather for all spots. Distinct spot coordinates affect solar position, but not weather retrieval yet. Close scores (within 5%) produce an uncertain explanation. Ground/building geometry providers are pending Atanu's implementation, so users can supply directional profiles or SkyScan samples. No scientific validation metrics are available yet.
 
 Source definitions: [Open-Meteo forecast documentation](https://open-meteo.com/en/docs); [pvlib solar position documentation](https://pvlib-python.readthedocs.io/en/stable/reference/solarposition.html).
+
+Record field evidence using the [paired fabric drying protocol](PHYSICAL_EXPERIMENT_PROTOCOL.md). Historical replay, reference comparisons and the physical drying measurements remain pending.
