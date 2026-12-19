@@ -8,13 +8,15 @@ Statuses: Pending, In progress, Implemented, Tested, Blocked, Deployed. Evidence
 | Soumik | Weather, solar, manual horizon, comparative analysis, SkyScan | Tested | 18 backend and provider tests pass with the Phase 2 changes. Expanded validation is pending |
 | Soumik | Persistent SkyScan, DynamoDB forecast cache and request limits | Tested | SQLite persistence, simulated DynamoDB operations and basic API limits pass locally |
 | Soumik | Optional analysis jobs and forecast refresh | Implemented | Basic submission idempotency test passes. SQS, S3 and Scheduler cloud integration remains pending |
-| Sagnik | Frontend application | Implemented | Remote `d722a78` planner and MapLibre build in a detached checkout. Combined browser acceptance is pending |
-| Atanu | Geospatial providers | Pending | Interface only |
+| Sagnik | Frontend application | Deployed | PR #1 commits integrated through `913014f`. Amplify staging hosts the combined app with Amazon Location maps |
+| Atanu | Geospatial providers | In review | Copernicus candidate in PR #2 passed five tests using the staging image. Awaiting endpoint wiring, trusted tile delivery and independent validation |
 | Scientific validation | Empirical experiments | Pending | Paired fabric protocol prepared. No measured drying results |
 | AWS infrastructure | Mumbai backend staging template | Tested | TypeScript check and CDK synth passed with default and optional paths |
 | AWS infrastructure | Lambda image and local invocation | Tested | At 6d54ff2, Python 3.12 amd64 image built, GDAL 3.12.2 imported, and read-only Lambda emulator passed health, refresh, live weather, analysis, horizon and error checks. CI run 50528789951 passed four jobs |
-| Integration | Backend, frontend and provider release | In progress | Phase 2 is on `soumik`. `integration/dhoopdry` remains at its previously tested backend baseline |
-| Deployment | AWS backend staging | Deployed | Approved Mumbai stack `DhoopDryCore`, code `e5ab545`. HTTPS smoke passed live weather, cache reuse, SkyScan persistence, analysis and structured errors. ECR OS findings and cold starts require release review |
+| Integration | Frontend and backend staging | Tested | Contract unchanged. Local and hosted browser smokes passed both cities and SkyScan persistence. CI covered backend, contracts, build and CDK |
+| Deployment | AWS backend staging | Deployed | Mumbai `DhoopDryCore` runs the patched `a2f05c9` image and exact Amplify CORS. Live forecast, cache, profile and structured error smoke passed |
+| Deployment | AWS frontend staging | Deployed | [Amplify](https://staging.dqfbmvkz2zy41.amplifyapp.com), restricted Amazon Location map tiles and a fixture-free build |
+| Security | OS container patch | Tested | ECR Basic reported zero findings on the replacement digest. Application dependency review remains pending |
 | Demo and submission | Demo assets | Pending | Not started |
 
 December 20 checks are listed in [Pending validation](docs/PENDING_VALIDATION.md).

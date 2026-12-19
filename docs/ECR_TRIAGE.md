@@ -13,3 +13,5 @@ The previously deployed digest `sha256:dc89a6e38c69210eeaeed60ce0867b3ac346b98cf
 | sqlite-libs | 1 | 3.40.0-1.amzn2023.0.8 | 3.40.0-1.amzn2023.0.10 |
 
 The API accepts JSON and uses a fixed HTTPS weather provider. The deployed profile store is DynamoDB. SQLite supports local profiles, and package installation occurs at image build time. The public API has no Kubernetes, Kerberos, archive upload, YAML or XML upload feature. glibc remains part of the native runtime and Expat supports the Rasterio dependency. These code-path observations help prioritize review. Native and transitive exposure still needs review, and ECR Basic scanning covers OS packages. [Amazon ECR scanning scope](https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning.html)
+
+ECR returned `COMPLETE` with zero findings for candidate digest `sha256:093478a2edfd7036c9568b8258144688812b1a5a72cdbdc00d9a7d0f400cb663`. Lambda reports that exact digest as active in Mumbai staging. This comparison covers the original 27 scanner findings. Application dependencies and transitive native packages still require independent release review.

@@ -15,7 +15,7 @@ try {
     if (city === "Delhi" && process.env.SMOKE_MAP === "true") {
       const tile = page.waitForResponse((response) => {
         const url = new URL(response.url());
-        return url.hostname === "maps.geo.ap-south-1.amazonaws.com" &&
+        return /^maps\.geo\.ap-south-1\.(amazonaws\.com|api\.aws)$/.test(url.hostname) &&
           url.pathname.includes("/tiles/") && response.ok();
       }, { timeout: 25_000 });
       await page.getByText("Choose on map").click();
