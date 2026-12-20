@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { Capacitor } from "@capacitor/core";
 import { Results, Method, RecommendationSummary } from "./Results";
 import { Geometry } from "./Geometry";
 const SpotMap = lazy(() => import("./Map"));
@@ -174,6 +175,24 @@ function App() {
   useEffect(() => {
     if (result) document.querySelector("h1")?.focus();
   }, [result]);
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== "android") return;
+    let subscribed = true;
+    const listener = import("@capacitor/app").then(({ App: NativeApp }) =>
+      NativeApp.addListener("backButton", () => {
+        if (!subscribed) return;
+        if (method) explain(false);
+        else if (scanning) focus("");
+        else if (mapped) map(false);
+        else if (result) show(undefined);
+        else void NativeApp.minimizeApp();
+      }),
+    );
+    return () => {
+      subscribed = false;
+      void listener.then((handle) => handle.remove());
+    };
+  }, [method, scanning, mapped, result]);
   return (
     <>
       <header>
