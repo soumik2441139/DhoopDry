@@ -18,6 +18,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("catalog", type=Path)
+    parser.add_argument("--parts", type=Path, help="Separate Overture building_part GeoJSON export")
     parser.add_argument("--source", choices=("openstreetmap", "overture"), required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--retrieved-at", required=True, help="Time of the actual download with timezone")
@@ -32,6 +33,13 @@ def main():
         "source": args.source, "version": args.version, "retrieved_at": args.retrieved_at,
         "source_date": args.source_date, "bounds": args.bounds, "data": json.loads(raw),
     }
+    parts_digest = None
+    if args.parts is not None:
+        if args.source != "overture" or args.parts.stat().st_size + len(raw) > MAX_FILE_BYTES:
+            parser.error("Parts require an Overture export within the total catalog size budget")
+        parts = args.parts.read_bytes()
+        parts_digest = hashlib.sha256(parts).hexdigest()
+        catalog["parts_data"] = json.loads(parts)
     provider = LocalBuildingProvider(catalog)
     west, south, east, north = args.bounds
     point = GeoPoint((south + north) / 2, (west + east) / 2)
@@ -55,8 +63,10 @@ def main():
     print(json.dumps({
         "source": args.source, "version": args.version, "bounds_wgs84": args.bounds,
         "retrieved_at": args.retrieved_at, "input_sha256": hashlib.sha256(raw).hexdigest(),
+        "parts_sha256": parts_digest,
         "most_recent_feature_edit": max(dates, default=None),
         "extract_footprints": len(provider.buildings), "query_candidates": len(local.buildings),
+        "building_parts": sum(item.parent_id is not None for item in provider.buildings),
         "usable_source_heights": sum(item.height_m is not None for item in provider.buildings),
         "source_floor_counts": sum(item.floor_count is not None for item in provider.buildings),
         "query_radius_m": args.radius, "api_azimuth_step_deg": report["resolution_deg"],

@@ -27,6 +27,52 @@
         ],
         "geometry_assumptions": [
           "Synthetic unobstructed example"
+        ],
+        "geometry_evidence": "synthetic",
+        "geometry_provenance": {
+          "classification": "synthetic_fixture",
+          "source": "DhoopDry test fixture",
+          "retrieved_at": "2026-01-01T10:00:00Z",
+          "dataset_resolution_m": null,
+          "dataset_age_hours": null,
+          "details": "Fabricated for development"
+        },
+        "daylight_hours": 3,
+        "daylight_hours_with_horizon": 3,
+        "hourly_conditions": [
+          {
+            "timestamp": "2026-01-01T08:00:00Z",
+            "solar_position_timestamp": "2026-01-01T07:30:00Z",
+            "solar_visibility": "direct_visible",
+            "horizon_angle_deg": 0,
+            "received_direct_wm2": 500,
+            "received_diffuse_wm2": 100,
+            "radiation_data_available": true,
+            "open_sky_fallback": false,
+            "relative_hourly_suitability": 0.75
+          },
+          {
+            "timestamp": "2026-01-01T09:00:00Z",
+            "solar_position_timestamp": "2026-01-01T08:30:00Z",
+            "solar_visibility": "direct_visible",
+            "horizon_angle_deg": 0,
+            "received_direct_wm2": 500,
+            "received_diffuse_wm2": 100,
+            "radiation_data_available": true,
+            "open_sky_fallback": false,
+            "relative_hourly_suitability": 0.8
+          },
+          {
+            "timestamp": "2026-01-01T10:00:00Z",
+            "solar_position_timestamp": "2026-01-01T09:30:00Z",
+            "solar_visibility": "direct_visible",
+            "horizon_angle_deg": 0,
+            "received_direct_wm2": 500,
+            "received_diffuse_wm2": 100,
+            "radiation_data_available": true,
+            "open_sky_fallback": false,
+            "relative_hourly_suitability": 0.85
+          }
         ]
       },
       {
@@ -54,6 +100,52 @@
         ],
         "geometry_assumptions": [
           "Synthetic unobstructed example"
+        ],
+        "geometry_evidence": "synthetic",
+        "geometry_provenance": {
+          "classification": "synthetic_fixture",
+          "source": "DhoopDry test fixture",
+          "retrieved_at": "2026-01-01T10:00:00Z",
+          "dataset_resolution_m": null,
+          "dataset_age_hours": null,
+          "details": "Fabricated for development"
+        },
+        "daylight_hours": 3,
+        "daylight_hours_with_horizon": 3,
+        "hourly_conditions": [
+          {
+            "timestamp": "2026-01-01T08:00:00Z",
+            "solar_position_timestamp": "2026-01-01T07:30:00Z",
+            "solar_visibility": "direct_visible",
+            "horizon_angle_deg": 0,
+            "received_direct_wm2": 500,
+            "received_diffuse_wm2": 100,
+            "radiation_data_available": true,
+            "open_sky_fallback": false,
+            "relative_hourly_suitability": 0.45
+          },
+          {
+            "timestamp": "2026-01-01T09:00:00Z",
+            "solar_position_timestamp": "2026-01-01T08:30:00Z",
+            "solar_visibility": "direct_visible",
+            "horizon_angle_deg": 0,
+            "received_direct_wm2": 500,
+            "received_diffuse_wm2": 100,
+            "radiation_data_available": true,
+            "open_sky_fallback": false,
+            "relative_hourly_suitability": 0.5
+          },
+          {
+            "timestamp": "2026-01-01T10:00:00Z",
+            "solar_position_timestamp": "2026-01-01T09:30:00Z",
+            "solar_visibility": "direct_visible",
+            "horizon_angle_deg": 0,
+            "received_direct_wm2": 500,
+            "received_diffuse_wm2": 100,
+            "radiation_data_available": true,
+            "open_sky_fallback": false,
+            "relative_hourly_suitability": 0.55
+          }
         ]
       }
     ],

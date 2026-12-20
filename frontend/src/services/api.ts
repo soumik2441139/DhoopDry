@@ -108,7 +108,7 @@ export async function scan(
   if (import.meta.env.DEV && demo)
     return (await import("../../../fixtures/skyscan_profile.json"))
       .data as S["SkyScanProfile"];
-  const reply = await request("skyscan/profile", signal, body);
+  const reply = await request("skyscan/profile?preserve_gaps=true", signal, body);
   if (reply.status === 202)
     throw Error(
       "Calibration is queued. Keep your measurements and try again later.",

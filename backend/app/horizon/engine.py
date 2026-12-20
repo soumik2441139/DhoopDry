@@ -1,12 +1,14 @@
 """Manual horizon geometry and angular interpolation."""
 from datetime import UTC, datetime
 from itertools import pairwise
-from math import atan2, degrees, isclose, pi, sin
+from math import atan2, degrees, isclose, isfinite, pi, sin
 
 from app.schemas.generated import DataProvenance, HorizonProfile, ObstructionSample
 
 MODEL_VERSION = "horizon-manual-1"
 AUTOSHADOW_MODEL = "horizon-autoshadow-1"
+SPARSE_SKYSCAN_MODEL = "horizon-skyscan-sparse-1"
+MAX_SKYSCAN_GAP = 90
 
 
 def obstruction_angle(obstruction_elevation_m: float, observer_elevation_m: float, distance_m: float) -> float:
@@ -51,6 +53,8 @@ def bounded_angle_at(samples, azimuth_deg, max_gap_deg) -> tuple[float | None, f
 
 
 def profile_angle_at(horizon: HorizonProfile, azimuth: float) -> float | None:
+    if horizon.model_version == SPARSE_SKYSCAN_MODEL:
+        return bounded_angle_at(horizon.samples, azimuth, MAX_SKYSCAN_GAP)[0]
     if horizon.model_version == AUTOSHADOW_MODEL:
         if horizon.resolution_deg is None:
             return None
@@ -70,6 +74,8 @@ def profile(samples: list[ObstructionSample], source: str = "manual") -> Horizon
         raise ValueError("At least one obstruction sample is required")
     if len({s.azimuth_deg for s in samples}) != len(samples):
         raise ValueError("Duplicate azimuth samples")
+    if any(sample.uncertainty_deg is not None and not isfinite(sample.uncertainty_deg) for sample in samples):
+        raise ValueError("Measurement uncertainty must be finite")
     provenance = DataProvenance(classification="sensor_estimated" if source == "skyscan" else "manually_configured",
                                 source=source, retrieved_at=datetime.now(UTC), details="User supplied directional geometry")
     return HorizonProfile(samples=sorted(samples, key=lambda s: s.azimuth_deg), geometry_provenance=provenance,

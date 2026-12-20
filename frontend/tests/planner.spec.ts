@@ -35,6 +35,16 @@ test("geolocation granted", async ({ context, page }) => {
   await page.getByRole("button", { name: "Locate me" }).click();
   await expect(page.getByLabel("Latitude")).toHaveValue("12.000000");
 });
+test("scrubbing the hourly suitability leaves the best-window score stable", async ({ page }) => {
+  await page.route("**/compare", (route) => route.fulfill({ json: sample("comparison_success") }));
+  await action(page).click();
+  const hourly = page.getByText(/Hourly drying suitability/);
+  await expect(hourly).toContainText("0.75");
+  await page.getByRole("slider").press("End");
+  await expect(hourly).toContainText("0.85");
+  await expect(page.getByRole("button", { name: /Rooftop · score/ })).toContainText("0.80");
+  await expect(page.locator("h1")).toHaveText("Rooftop");
+});
 test("mobile city selection works with geolocation denied", async ({
   page,
   context,
@@ -161,7 +171,7 @@ for (const name of ["weather_provider_failure", "missing_building_geometry"]) {
   });
 }
 test("manual SkyScan", async ({ page }) => {
-  await page.route("**/skyscan/profile", (r) => {
+  await page.route(/\/skyscan\/profile\?preserve_gaps=true$/, (r) => {
     expect(r.request().postDataJSON().samples).toHaveLength(4);
     expect(r.request().postDataJSON().measurement_uncertainty_deg).toBe(10);
     return r.fulfill({ json: sample("skyscan_profile") });

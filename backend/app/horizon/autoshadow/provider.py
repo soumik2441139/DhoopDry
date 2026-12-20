@@ -1,9 +1,11 @@
 """Bounded local building snapshots. All network acquisition is operator-side."""
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass, replace
 from datetime import datetime
+from itertools import chain
 from math import isfinite
 from pathlib import Path
 from typing import Protocol
@@ -11,7 +13,7 @@ from typing import Protocol
 from pyproj import CRS, Transformer
 from shapely import STRtree, get_num_coordinates
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box, shape
-from shapely.ops import polygonize_full, transform
+from shapely.ops import polygonize_full, transform, unary_union
 
 from app.geo.providers.interface import GeoPoint
 
@@ -78,6 +80,7 @@ class FeatureSource:
     version: str | None = None
     update_time: str | None = None
     license: str | None = None
+    confidence: float | None = None
 
 
 @dataclass(frozen=True)
@@ -91,6 +94,8 @@ class Building:
     sources: tuple[FeatureSource, ...]
     base_elevation_m: float | None
     missing_height: str | None
+    parent_id: str | None = None
+    height_evidence: str | None = None
 
 
 @dataclass(frozen=True)
@@ -158,6 +163,7 @@ class LocalBuildingProvider:
     """Index WGS84 footprints once, then project only bounded candidates to local metres."""
 
     def __init__(self, catalog: dict):
+        self.revision = hashlib.sha256(json.dumps(catalog, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         source = catalog["source"]
         version = catalog["version"]
         if source not in SOURCES or not isinstance(version, str) or not 0 < len(version) <= 100:
@@ -183,6 +189,15 @@ class LocalBuildingProvider:
             self.ground_zones.append((footprint(zone["geometry"]), *self._elevation_evidence(zone)))
         for identifier, base in bases.items():
             self.building_bases[identifier] = self._elevation_evidence(base)
+        self.measured_heights = {}
+        for identifier, entry in catalog.get("measured_heights", {}).items():
+            measured, evidence = height(entry["height_m"]), entry.get("evidence")
+            if measured is None or not isinstance(evidence, str) or not 0 < len(evidence) <= 200:
+                raise ValueError("Measured building heights require metres and a short source reference")
+            self.measured_heights[identifier] = (measured, evidence)
+        self.floor_height = number(catalog.get("floor_height_assumption_m"))
+        if "floor_height_assumption_m" in catalog and not (self.floor_height and 2 <= self.floor_height <= 6):
+            raise ValueError("Optional floor-height assumption must be between 2 and 6 metres")
 
         payload = catalog["data"]
         if source == "openstreetmap" and "elements" in payload:
@@ -195,9 +210,12 @@ class LocalBuildingProvider:
                 for item, geometry in osm_features(payload)
             )
         elif payload["type"] == "FeatureCollection":
+            parts = catalog.get("parts_data", {"type": "FeatureCollection", "features": []})
+            if parts["type"] != "FeatureCollection" or ("parts_data" in catalog and source != "overture"):
+                raise ValueError("The separate building parts layer must be Overture GeoJSON")
             features = (
                 (str(item.get("id") or item["properties"]["id"]), item["geometry"], item["properties"])
-                for item in payload["features"]
+                for item in chain(payload["features"], parts["features"])
             )
         else:
             raise ValueError("Expected WGS84 GeoJSON or a bounded OSM map response")
@@ -249,21 +267,33 @@ class LocalBuildingProvider:
         levels = number(properties.get("building:levels" if osm else "num_floors"))
         floors = int(levels) if levels is not None and levels.is_integer() and 0 <= levels <= 1000 else None
         h = height(properties.get("height"))
+        evidence = "source-reported height" if h is not None else None
+        if identifier in self.measured_heights:
+            h, reference = self.measured_heights[identifier]
+            evidence = f"independent measurement: {reference}"
+        elif h is None and floors and self.floor_height is not None:
+            h = floors * self.floor_height
+            evidence = f"floor assumption: {self.floor_height:g} m per reported floor"
         reason = None if h is not None else "no usable source height"
         min_height = properties.get("min_height")
-        if min_height is not None and number(min_height) != 0 and str(min_height).strip() != "0 m":
+        min_floor = number(properties.get("building:min_level" if osm else "min_floor"))
+        if ((min_height is not None and number(min_height) != 0 and str(min_height).strip() != "0 m")
+                or (min_floor is not None and min_floor > 0)):
             reason = "raised or unsupported building geometry"
             h = None
+            evidence = None
         source_date = properties.get("source_date")
         sources = tuple(
-            FeatureSource(str(entry["dataset"]), entry.get("version"), entry.get("update_time"), entry.get("license"))
+            FeatureSource(str(entry["dataset"]), entry.get("version"), entry.get("update_time"), entry.get("license"),
+                          number(entry.get("confidence")))
             for entry in (properties.get("sources") or ())
             if isinstance(entry, dict) and entry.get("dataset")
         ) or (FeatureSource(self.snapshot.source, license="ODbL-1.0" if osm else None),)
         version = properties.get("version")
         date = timestamp(source_date) if source_date else None
+        parent = properties.get("building_id")
         return Building(identifier, geometry, h, floors, str(version) if version is not None else None,
-                        date, sources, None, reason)
+                        date, sources, None, reason, str(parent) if parent else None, evidence)
 
     def query(self, point: GeoPoint, radius_m: float) -> BuildingQuery:
         if not (-85 < point.latitude < 85 and -180 < point.longitude < 180 and 0 < radius_m <= MAX_RADIUS_M):
@@ -287,6 +317,10 @@ class LocalBuildingProvider:
         ground, grounds = self._ground(position)
         evidence = set(grounds)
         local_buildings = []
+        parts_by_parent = {}
+        for part in candidates:
+            if part.parent_id and part.missing_height != "raised or unsupported building geometry":
+                parts_by_parent.setdefault(part.parent_id, []).append(part.geometry)
         for item in candidates:
             if item.identifier in self.building_bases:
                 base, reference = self.building_bases[item.identifier]
@@ -294,6 +328,14 @@ class LocalBuildingProvider:
             else:
                 base, references = self._ground(item.geometry)
                 evidence.update(references)
-            local_buildings.append(replace(item, geometry=transform(to_local.transform, item.geometry),
+            geometry = item.geometry
+            parts = parts_by_parent.get(item.identifier)
+            if parts:
+                remainder = geometry.difference(unary_union(parts))
+                if remainder.is_empty:
+                    continue
+                if isinstance(remainder, (Polygon, MultiPolygon)):
+                    geometry = remainder
+            local_buildings.append(replace(item, geometry=transform(to_local.transform, geometry),
                                            base_elevation_m=base))
         return BuildingQuery(tuple(local_buildings), True, self.snapshot, ground, self.datum, tuple(sorted(evidence)))

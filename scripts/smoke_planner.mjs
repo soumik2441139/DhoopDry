@@ -34,7 +34,7 @@ try {
       }
       const uncertainty = page.getByLabel(/^Measurement uncertainty/);
       if (await uncertainty.isVisible()) await uncertainty.fill("4");
-      const saved = page.waitForResponse((response) => response.url() === `${api}/skyscan/profile`
+      const saved = page.waitForResponse((response) => response.url().split("?")[0] === `${api}/skyscan/profile`
         && response.request().method() === "POST");
       await page.getByText("Apply horizon").click();
       const response = await saved;

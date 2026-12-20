@@ -94,6 +94,51 @@ def test_tied_spots_with_different_best_windows_have_no_shared_window():
     assert not result.comparison.shade_unknown
 
 
+def test_hourly_scores_and_components_follow_forecast_and_visibility(monkeypatch):
+    def positions(location, times):
+        return [SimpleNamespace(azimuth_deg=180, elevation_deg=-5 if i == 0 else 30) for i, _ in enumerate(times)]
+
+    monkeypatch.setattr("app.drying.engine.positions", positions)
+    request = body()
+    request.spots[1].horizon_profile = profile([ObstructionSample(azimuth_deg=180, elevation_deg=45)])
+    forecast = weather([500, 100, 500, 500, 500, 500])
+    forecast.hours[-1].diffuse_radiation_wm2 = None
+    result = compare(request, forecast, "bypass")
+    roof, shade = result.spots
+    assert roof.hourly_conditions[0].solar_visibility == "night"
+    assert roof.hourly_conditions[0].relative_hourly_suitability == 0
+    assert roof.hourly_conditions[1].solar_visibility == "visibility_unknown"
+    assert roof.hourly_conditions[1].received_direct_wm2 is None
+    assert roof.hourly_conditions[1].open_sky_fallback
+    assert roof.hourly_conditions[2].relative_hourly_suitability > roof.hourly_conditions[1].relative_hourly_suitability
+    assert roof.hourly_conditions[2].solar_position_timestamp == forecast.hours[2].timestamp - timedelta(minutes=30)
+    assert shade.hourly_conditions[2].solar_visibility == "obstructed"
+    assert shade.hourly_conditions[2].received_direct_wm2 == 0
+    assert not shade.hourly_conditions[-1].radiation_data_available
+    assert shade.hourly_conditions[-1].relative_hourly_suitability is None
+    assert roof.daylight_hours_with_horizon == 0 and shade.daylight_hours_with_horizon == 5
+
+
+def test_sparse_skyscan_profile_preserves_raw_measurements_and_missing_arcs():
+    client = TestClient(app)
+    response = client.post("/api/v1/skyscan/profile?preserve_gaps=true&measured_at=2026-01-01T07:00:00Z", json={
+        "location": LOCATION.model_dump(),
+        "samples": [{"azimuth_deg": az, "elevation_deg": 7} for az in (0, 40, 80)],
+        "measurement_uncertainty_deg": 3, "orientation_calibration": "true north per map",
+    })
+    assert response.status_code == 200, response.text
+    horizon = response.json()["horizon"]
+    assert [sample["azimuth_deg"] for sample in horizon["samples"]] == [0, 40, 80]
+    assert [sample["uncertainty_deg"] for sample in horizon["samples"]] == [3, 3, 3]
+    assert horizon["sky_view_factor"] is None
+    assert "2026-01-01T07:00:00+00:00" in horizon["geometry_provenance"]["details"]
+    saved = app.state.profiles.get(response.json()["profile_id"])
+    from app.horizon.engine import profile_angle_at
+
+    assert profile_angle_at(saved, 20) == 7
+    assert profile_angle_at(saved, 180) is None
+
+
 @pytest.mark.parametrize(("chances", "amounts", "peak", "coverage", "possible"), [
     ([0, 0, 0], [0, 0, 0], 0, "complete", False),
     ([0, 60, 20], [0, 0.2, 0], 60, "complete", True),

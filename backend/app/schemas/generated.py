@@ -426,14 +426,92 @@ class SpotComparison(BaseModel):
     explanation: str
 
 
+class SolarVisibility(StrEnum):
+    night = 'night'
+    direct_visible = 'direct_visible'
+    obstructed = 'obstructed'
+    visibility_unknown = 'visibility_unknown'
+
+
+class HourlyConditions(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    timestamp: AwareDatetime = Field(..., description='ISO 8601 with explicit timezone')
+    solar_position_timestamp: AwareDatetime = Field(
+        ..., description='ISO 8601 with explicit timezone'
+    )
+    solar_visibility: SolarVisibility
+    horizon_angle_deg: confloat(ge=-90.0, le=90.0) | None
+    received_direct_wm2: confloat(ge=0.0) | None
+    received_diffuse_wm2: confloat(ge=0.0) | None
+    radiation_data_available: bool
+    open_sky_fallback: bool
+    relative_hourly_suitability: confloat(ge=0.0, le=1.0) | None
+
+
+class GeometryEvidence(StrEnum):
+    weather_only = 'weather_only'
+    manual = 'manual'
+    terrain = 'terrain'
+    autoshadow = 'autoshadow'
+    synthetic = 'synthetic'
+    dataset = 'dataset'
+    insufficient = 'insufficient'
+
+
+class ComparisonSpotResult(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    spot_id: str
+    relative_opportunity_score: confloat(ge=0.0, le=1.0) | None
+    hourly_exposure: list[SolarExposure]
+    geometry_assumptions: list[str]
+    hourly_conditions: list[HourlyConditions]
+    geometry_evidence: GeometryEvidence
+    geometry_provenance: DataProvenance | None
+    daylight_hours: conint(ge=0)
+    daylight_hours_with_horizon: conint(ge=0)
+
+
 class ComparisonResult(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
     comparison: SpotComparison
-    spots: list[DryingSpotResult]
+    spots: list[ComparisonSpotResult]
     weather: WeatherForecast
     provenance: list[DataProvenance]
     model: ModelMetadata
     uncertainty: UncertaintyMetadata
     cache_status: CacheStatus
+
+
+class UsedSource(StrEnum):
+    buildings = 'buildings'
+    terrain = 'terrain'
+    skyscan = 'skyscan'
+
+
+class HorizonRayEvidence(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    azimuth_deg: confloat(ge=0.0, lt=360.0)
+    elevation_deg: confloat(ge=-90.0, le=90.0) | None
+    building_deg: confloat(ge=-90.0, le=90.0) | None
+    terrain_deg: confloat(ge=-90.0, le=90.0) | None
+    skyscan_deg: confloat(ge=-90.0, le=90.0) | None
+    used_sources: list[UsedSource]
+    uncertainty_deg: confloat(ge=0.0) | None
+    missing: list[str]
+    building_height_evidence: list[str]
+
+
+class HorizonEvidence(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    profile: HorizonProfile
+    rays: list[HorizonRayEvidence]

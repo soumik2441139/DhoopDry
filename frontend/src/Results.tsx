@@ -206,6 +206,21 @@ export function Results({
     ...spot.hourly_exposure.map((h) => h.incoming_radiation_wm2 ?? 0),
   );
   const sun = samples.get(times[index]);
+  const hourly = spot.hourly_conditions?.find(
+    (hour) => Date.parse(hour.timestamp) === times[index],
+  );
+  const solarStatus = hourly
+    ? {
+        night: "Night",
+        direct_visible: "Direct sun geometrically possible",
+        obstructed: "Direct sun obstructed",
+        visibility_unknown: "Sunlight unknown",
+      }[hourly.solar_visibility]
+    : sun?.sunlit == null
+      ? "Sunlight unknown"
+      : sun.sunlit
+        ? "Direct sun"
+        : "No direct sun";
   const unknownHorizon = d.uncertainty.missing_inputs.includes(
     `${spot.spot_id}: horizon geometry`,
   );
@@ -243,6 +258,13 @@ export function Results({
         ))}
       </div>
       <p>{spot.geometry_assumptions.join(" · ")}</p>
+      {spot.geometry_evidence && (
+        <p>
+          {clean(spot.geometry_evidence)} evidence ·{" "}
+          {spot.daylight_hours_with_horizon} of {spot.daylight_hours} daylight
+          forecast hours have a horizon angle.
+        </p>
+      )}
       {unknownHorizon && (
         <p>
           Obstructions are unknown. This score uses an open-sky estimate and
@@ -253,13 +275,17 @@ export function Results({
       {times.length ? (
         <>
           <h3>
-            {date(new Date(times[index]).toISOString())} ·{" "}
-            {sun?.sunlit == null
-              ? "Sunlight unknown"
-              : sun.sunlit
-                ? "Direct sun"
-                : "No direct sun"}
+            {date(new Date(times[index]).toISOString())} · {solarStatus}
           </h3>
+          {hourly && (
+            <p>
+              Hourly drying suitability ·{" "}
+              <strong>{formatScore(hourly.relative_hourly_suitability)}</strong>
+              {hourly.open_sky_fallback && " · Includes an open-sky estimate"}
+              {!hourly.radiation_data_available &&
+                " · Forecast radiation unavailable"}
+            </p>
+          )}
           <div className="chart">
             {times.map((t, i) => {
               const h = samples.get(t),

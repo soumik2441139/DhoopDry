@@ -8,15 +8,19 @@ from app.schemas.generated import (
     AnalysisRequest,
     AnalysisResult,
     ComparisonResult,
+    ComparisonSpotResult,
     DataProvenance,
     DryingSpotResult,
     DryingWindow,
+    HorizonProfile,
+    HourlyConditions,
     ModelMetadata,
     Recommendation,
     SolarExposure,
     SpotComparison,
     UncertaintyMetadata,
     WeatherForecast,
+    WeatherHour,
     WindowRain,
 )
 from app.solar.engine import positions
@@ -53,7 +57,12 @@ def analyze(request: AnalysisRequest, forecast: WeatherForecast, cache_status: s
     if legacy_recommendation is None:
         raise ValueError("No supported daylight weather window")
     return AnalysisResult(
-        recommendation=legacy_recommendation, spots=result.spots, weather=result.weather,
+        recommendation=legacy_recommendation,
+        spots=[DryingSpotResult(
+            spot_id=spot.spot_id, relative_opportunity_score=spot.relative_opportunity_score,
+            hourly_exposure=spot.hourly_exposure, geometry_assumptions=spot.geometry_assumptions,
+        ) for spot in result.spots],
+        weather=result.weather,
         provenance=result.provenance, model=result.model, uncertainty=result.uncertainty,
         cache_status=result.cache_status,
     )
@@ -102,12 +111,16 @@ def _evaluate(
             if horizon.sky_view_factor is None:
                 missing.append(f"{spot.spot_id}: diffuse sky obstruction")
         exposure = []
+        horizon_angles = []
         index_values = []
         daylight = []
         for hour, position in zip(forecast.hours, sun):
             horizon_angle = profile_angle_at(horizon, position.azimuth_deg) if horizon else None
-            if horizon and horizon.model_version == AUTOSHADOW_MODEL and horizon_angle is None and position.elevation_deg > 0:
-                missing.append(f"{spot.spot_id}: unsupported AutoShadow solar direction")
+            horizon_angles.append(horizon_angle)
+            if horizon and horizon_angle is None and position.elevation_deg > 0:
+                reason = ("unsupported AutoShadow solar direction" if horizon.model_version == AUTOSHADOW_MODEL
+                          else "unsupported solar direction")
+                missing.append(f"{spot.spot_id}: {reason}")
                 unknown_shade.add(spot.spot_id)
             sunlit, radiation = adjusted_radiation(hour.direct_radiation_wm2, hour.diffuse_radiation_wm2,
                                                    position.elevation_deg, horizon_angle,
@@ -148,9 +161,19 @@ def _evaluate(
         best = max(windows.values(), default=None)
         if best is not None:
             rankings.append((best, spot.spot_id, {start for start, value in windows.items() if value == best}))
-        score = None if best is None else best / (best + REFERENCE_INDEX)
-        results.append(DryingSpotResult(spot_id=spot.spot_id, relative_opportunity_score=score,
-                                        hourly_exposure=exposure, geometry_assumptions=spot.geometry_assumptions))
+        sky_view = horizon.sky_view_factor if horizon else None
+        hourly_conditions = [
+            _hourly_conditions(hour, is_day, angle, position.elevation_deg, sky_view, raw)
+            for hour, position, is_day, angle, raw in zip(forecast.hours, sun, daylight, horizon_angles, index_values)
+        ] if not legacy else []
+        supported = sum(is_day and angle is not None for is_day, angle in zip(daylight, horizon_angles))
+        results.append(ComparisonSpotResult(
+            spot_id=spot.spot_id, relative_opportunity_score=_suitability(best), hourly_exposure=exposure,
+            geometry_assumptions=spot.geometry_assumptions, hourly_conditions=hourly_conditions,
+            geometry_evidence=_geometry_evidence(horizon, sum(daylight), supported),
+            geometry_provenance=horizon.geometry_provenance if horizon else None,
+            daylight_hours=sum(daylight), daylight_hours_with_horizon=supported,
+        ))
     comparison, legacy_recommendation = _select(
         rankings, forecast, window_hours, request.desired_deadline, unknown_shade, legacy,
     )
@@ -165,6 +188,46 @@ def _evaluate(
         cache_status=cache_status,
     )
     return result, legacy_recommendation
+
+
+def _suitability(raw: float | None) -> float | None:
+    return None if raw is None else raw / (raw + REFERENCE_INDEX)
+
+
+def _geometry_evidence(horizon: HorizonProfile | None, daylight: int, supported: int) -> str:
+    if horizon is None:
+        return "weather_only"
+    provenance = horizon.geometry_provenance
+    if provenance.classification == "synthetic_fixture":
+        return "synthetic"
+    if daylight and not supported:
+        return "insufficient"
+    if horizon.model_version == AUTOSHADOW_MODEL:
+        return "autoshadow"
+    if horizon.model_version == "horizon-dsm-1":
+        return "terrain"
+    return "manual" if provenance.classification in ("sensor_estimated", "manually_configured") else "dataset"
+
+
+def _hourly_conditions(
+    hour: WeatherHour, daylight: bool, angle: float | None,
+    solar_elevation: float, sky_view: float | None, raw: float | None,
+) -> HourlyConditions:
+    available = hour.direct_radiation_wm2 is not None and hour.diffuse_radiation_wm2 is not None
+    if not daylight:
+        visibility, direct, diffuse = "night", 0.0, 0.0
+    else:
+        visibility = ("visibility_unknown" if angle is None else
+                      "direct_visible" if solar_elevation > angle else "obstructed")
+        direct = 0.0 if visibility == "obstructed" else hour.direct_radiation_wm2 if angle is not None else None
+        diffuse = (hour.diffuse_radiation_wm2 * sky_view
+                   if hour.diffuse_radiation_wm2 is not None and sky_view is not None else None)
+    return HourlyConditions(
+        timestamp=hour.timestamp, solar_position_timestamp=hour.timestamp - HOUR / 2, solar_visibility=visibility,
+        horizon_angle_deg=angle if daylight else None, received_direct_wm2=direct, received_diffuse_wm2=diffuse,
+        radiation_data_available=available, open_sky_fallback=daylight and available and (angle is None or sky_view is None),
+        relative_hourly_suitability=_suitability(raw),
+    )
 
 
 def _select(

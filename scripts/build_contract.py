@@ -51,8 +51,15 @@ obj("SkyScanProfile", ["profile_id","horizon","warnings","geometry_provenance"],
 obj("WindowRain", ["peak_hourly_rain_chance_pct","chance_coverage","rain_possible"], peak_hourly_rain_chance_pct=nullable(num(minimum=0,maximum=100)), chance_coverage=enum("complete","partial","unavailable"), rain_possible=boolean())
 obj("DryingWindow", ["start","end","rain"], start=ts, end=ts, rain=ref("WindowRain"))
 obj("SpotComparison", ["status","winner_spot_id","window","shade_unknown","desired_deadline","explanation"], status=enum("clear_winner","no_clear_winner","no_suitable_window"), winner_spot_id=nullable(st()), window=nullable(ref("DryingWindow")), shade_unknown=boolean(), desired_deadline=nullable(ts), explanation=st())
+obj("HourlyConditions", ["timestamp","solar_position_timestamp","solar_visibility","horizon_angle_deg","received_direct_wm2","received_diffuse_wm2","radiation_data_available","open_sky_fallback","relative_hourly_suitability"], timestamp=ts, solar_position_timestamp=ts, solar_visibility=enum("night","direct_visible","obstructed","visibility_unknown"), horizon_angle_deg=nullable(num(minimum=-90,maximum=90)), received_direct_wm2=nullable(num(minimum=0)), received_diffuse_wm2=nullable(num(minimum=0)), radiation_data_available=boolean(), open_sky_fallback=boolean(), relative_hourly_suitability=nullable(num(minimum=0,maximum=1)))
+spot_fields = S["DryingSpotResult"]["properties"]
+obj("ComparisonSpotResult", [*spot_fields,"hourly_conditions","geometry_evidence","geometry_provenance","daylight_hours","daylight_hours_with_horizon"], **spot_fields, hourly_conditions=arr(ref("HourlyConditions")), geometry_evidence=enum("weather_only","manual","terrain","autoshadow","synthetic","dataset","insufficient"), geometry_provenance=nullable(ref("DataProvenance")), daylight_hours=integer(minimum=0), daylight_hours_with_horizon=integer(minimum=0))
 comparison_fields = {k: v for k, v in S["AnalysisResult"]["properties"].items() if k != "recommendation"}
+comparison_fields["spots"] = arr(ref("ComparisonSpotResult"))
 obj("ComparisonResult", ["comparison", *comparison_fields], comparison=ref("SpotComparison"), **comparison_fields)
+angle = nullable(num(minimum=-90,maximum=90))
+obj("HorizonRayEvidence", ["azimuth_deg","elevation_deg","building_deg","terrain_deg","skyscan_deg","used_sources","uncertainty_deg","missing","building_height_evidence"], azimuth_deg=num(minimum=0,exclusiveMaximum=360), elevation_deg=angle, building_deg=angle, terrain_deg=angle, skyscan_deg=angle, used_sources=arr(enum("buildings","terrain","skyscan")), uncertainty_deg=nullable(num(minimum=0)), missing=arr(st()), building_height_evidence=arr(st()))
+obj("HorizonEvidence", ["profile","rays"], profile=ref("HorizonProfile"), rays=arr(ref("HorizonRayEvidence")))
 
 def response(model, description="Success"):
     return {"description":description,"content":{"application/json":{"schema":ref(model)}}}
@@ -70,7 +77,12 @@ add(op("get","/ready","ready",{"200":response("ReadyStatus"),"503":err["503"]}))
 add(op("get","/api/v1/weather","weather",{"200":response("WeatherForecast"),**err},parameters=[{"name":n,"in":"query","required":True,"schema":s} for n,s in [("latitude",num(minimum=-90,maximum=90)),("longitude",num(minimum=-180,maximum=180)),("forecast_hours",integer(minimum=1,maximum=168))]]))
 for path,operation,body,result in [("/api/v1/horizon","horizon","HorizonRequest","HorizonProfile"),("/api/v1/skyscan/profile","skyscanProfile","SkyScanRequest","SkyScanProfile"),("/api/v1/analyze","analyze","AnalysisRequest","AnalysisResult")]:
     add(op("post",path,operation,{"200":response(result),"202":response("JobAccepted","Accepted"),**err},body=body))
+paths["/api/v1/skyscan/profile"]["post"]["parameters"] = [
+    {"name":"preserve_gaps","in":"query","schema":boolean(default=False)},
+    {"name":"measured_at","in":"query","schema":ts},
+]
 add(op("post","/api/v1/compare","compareSpots",{"200":response("ComparisonResult"),**err},body="AnalysisRequest"))
+add(op("post","/api/v1/horizon/evidence","horizonEvidence",{"200":response("HorizonEvidence"),**err},body="HorizonRequest"))
 add(op("get","/api/v1/jobs/{job_id}","jobStatus",{"200":response("JobStatus"),**err},parameters=[{"name":"job_id","in":"path","required":True,"schema":st()}]))
 add(op("get","/api/v1/validation/summary","validationSummary",{"200":response("ValidationSummary"),**err}))
 spec={"openapi":"3.1.0","info":{"title":"DhoopDry API Contract","version":"1.0.0","description":"WGS84; SI units; azimuth clockwise from true north. Missing observations are null. Synthetic fixtures are development only."},"paths":paths,"components":{"schemas":S}}

@@ -71,8 +71,9 @@ def test_open_rooftop_and_host_below_roof():
     assert profile_angle_at(roof, 180) == 0
     assert roof.sky_view_factor == 1
     inside_host = horizon(host, observer_height_m=12)
-    assert all(ray.elevation_deg == 90 for ray in inside_host.samples)
-    assert inside_host.sky_view_factor == pytest.approx(0)
+    assert not inside_host.samples
+    assert inside_host.sky_view_factor is None
+    assert any("facade position is unknown" in reason for reason in inside_host.missing_data)
     at_wall = horizon(feature("wall", box(-4, -4, 4, 0), 15), observer_height_m=12)
     assert profile_angle_at(at_wall, 180) == 90
     assert profile_angle_at(at_wall, 0) == 0
@@ -85,6 +86,17 @@ def test_south_balcony_ten_metres_and_height():
     assert profile_angle_at(horizon(SOUTH, location=location(10)), 180) == 0
     assert profile_angle_at(horizon(SOUTH, observer_height_m=20), 180) == pytest.approx(45)
     assert profile_angle_at(horizon(SOUTH, observer_height_m=30), 180) == 0
+
+
+def test_distance_height_and_direction_change_obstruction():
+    small = feature("short", box(-3, -15, 3, -5), 7)
+    distant = feature("distant", box(-3, -25, 3, -15), 25)
+    behind = feature("north", box(-3, 5, 3, 15), 25)
+    near_angle = profile_angle_at(horizon(SOUTH), 180)
+    assert 0 < profile_angle_at(horizon(small), 180) < near_angle
+    assert 0 < profile_angle_at(horizon(distant), 180) < near_angle
+    assert profile_angle_at(horizon(behind), 180) == 0
+    assert profile_angle_at(horizon(behind), 0) == pytest.approx(near_angle)
 
 
 def test_unknown_height_floors_missing_coverage_and_ground():
@@ -177,6 +189,53 @@ def test_conflicting_sources_overlaps_and_manual_fallback():
     disagreement = horizon(SOUTH, obstruction_samples=manual)
     assert profile_angle_at(disagreement, 180) > 77
     assert any("disagree" in reason for reason in disagreement.missing_data)
+
+
+def test_direction_evidence_measured_correction_and_cache():
+    terrain, _ = dsm()
+    service = AutoShadowService(provider=LocalBuildingProvider(catalog(SOUTH)))
+    override = request(obstruction_samples=[{"azimuth_deg": 180, "elevation_deg": 12, "uncertainty_deg": 3}])
+    report = service.evidence(override, terrain)
+    south = next(ray for ray in report.rays if ray.azimuth_deg == 180)
+    assert south.building_deg > 77 and south.terrain_deg == 20
+    assert south.elevation_deg == south.skyscan_deg == 12
+    assert south.used_sources == ["skyscan"]
+    assert south.uncertainty_deg == 3 and "SkyScan and automatic angles disagree" in south.missing
+    empty = TerrainService()
+    virgin = service.evidence(override, empty)
+    assert virgin.profile.cache_status == "miss"
+    virgin.rays.clear()
+    cached = service.evidence(override, empty)
+    assert cached.profile.cache_status == "hit" and len(cached.rays) == 72
+    metres_apart = service.evidence(request(location=location(10)), empty)
+    assert metres_apart.profile.cache_status == "miss"
+    assert profile_angle_at(metres_apart.profile, 180) == 0
+
+
+def test_ground_connected_parts_replace_parent_footprint():
+    parent = feature("parent", box(-5, -15, 5, -5), 31)
+    part = feature("part", box(-5, -15, 5, -5), 7)
+    part["properties"]["building_id"] = "parent"
+    record = catalog(parent)
+    record["source"] = "overture"
+    record["parts_data"] = {"type": "FeatureCollection", "features": [part]}
+    provider = LocalBuildingProvider(record)
+    query = provider.query(GeoPoint(20.291, 85.835), 100)
+    assert [item.identifier for item in query.buildings] == ["part"]
+    part_horizon = AutoShadowService(provider=provider).horizon(request(), TerrainService())
+    assert profile_angle_at(part_horizon, 180) == pytest.approx(45)
+    part["properties"]["min_height"] = 3
+    provider = LocalBuildingProvider(record)
+    assert profile_angle_at(AutoShadowService(provider=provider).horizon(request(), TerrainService()), 180) is None
+
+
+def test_height_evidence_precedence_and_opt_in_floor_assumption():
+    record = catalog(SOUTH, feature("floors", box(-5, 5, 5, 10), floors=4))
+    record["floor_height_assumption_m"] = 3.1
+    record["measured_heights"] = {"south": {"height_m": 22, "evidence": "fixture independent height"}}
+    south, floors = LocalBuildingProvider(record).buildings
+    assert south.height_m == 22 and "fixture independent height" in south.height_evidence
+    assert floors.height_m == pytest.approx(12.4) and floors.height_evidence.startswith("floor assumption")
 
 
 def test_multipolygon_holes_and_intersection():

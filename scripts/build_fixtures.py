@@ -31,8 +31,17 @@ comparison["weather"] = {
               for h in (8, 9, 10)],
 }
 comparison["spots"] = [
-    {**spot, "hourly_exposure": [{**spot["hourly_exposure"][0], "timestamp": hours["timestamp"]}
-                               for hours in comparison["weather"]["hours"]]}
+    {**spot, "geometry_evidence": "synthetic", "geometry_provenance": provenance,
+     "daylight_hours": 3, "daylight_hours_with_horizon": 3,
+     "hourly_exposure": [{**spot["hourly_exposure"][0], "timestamp": hour["timestamp"]}
+                         for hour in comparison["weather"]["hours"]],
+     "hourly_conditions": [
+         {"timestamp": hour["timestamp"], "solar_position_timestamp": f"2026-01-01T{7+i:02d}:30:00Z",
+          "solar_visibility": "direct_visible", "horizon_angle_deg": 0, "received_direct_wm2": 500,
+          "received_diffuse_wm2": 100, "radiation_data_available": True, "open_sky_fallback": False,
+          "relative_hourly_suitability": round((spot["relative_opportunity_score"] or 0) + (i-1) * 0.05, 2)}
+         for i, hour in enumerate(comparison["weather"]["hours"])
+     ]}
     for spot in result["spots"]
 ]
 (root / "comparison_success.json").write_text(json.dumps(
