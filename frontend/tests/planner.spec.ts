@@ -136,6 +136,19 @@ test("camera assisted sample requires review and can be discarded", async ({ pag
   await expect(page.getByText(/Measured directions: 50°/)).toBeVisible();
   await page.getByRole("button", { name: "Discard 50° measurement" }).click();
   await expect(page.getByText(/Measured directions: 50°/)).toHaveCount(0);
+  await page.route("**/skyscan/profile", (route) => {
+    const body = route.request().postDataJSON();
+    expect(body.orientation_calibration).toContain("Manual true-north");
+    expect(body.samples).toHaveLength(3);
+    return route.fulfill({ json: sample("skyscan_profile") });
+  });
+  for (const elevation of [5, 10, 20]) {
+    await page.getByLabel("Elevation °").fill(String(elevation));
+    await page.getByRole("button", { name: "Save direction" }).click();
+  }
+  await page.getByLabel(/Measurement uncertainty/).fill("4");
+  await page.getByText("Apply horizon").click();
+  await expect(page.getByText(/Horizon applied/)).toBeVisible();
 });
 test("mobile journey", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
