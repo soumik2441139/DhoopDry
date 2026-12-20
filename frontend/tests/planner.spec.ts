@@ -541,7 +541,7 @@ test("changing cities cancels a pending comparison", async ({ page }) => {
   await action(page).click();
   await request;
   await expect(page.getByRole("status")).toContainText("Checking sunlight");
-  await page.getByRole("combobox").selectOption("Mumbai");
+  await page.getByLabel("Choose a city", { exact: true }).selectOption("Mumbai");
   release();
   await expect(action(page)).toBeEnabled();
   await expect(page.getByRole("status")).toHaveCount(0);

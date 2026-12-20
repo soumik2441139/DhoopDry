@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { HorizonChart } from "./Geometry";
 import { SolarPath } from "./SolarPath";
+import { ExposureRibbons, HourlyCurves } from "./ForecastCharts";
 import { provenanceLabel } from "./provenance-label";
 import { validation, message, type S } from "./services/api";
 import { feedbackPreferences, saveFeedbackPreferences } from "./services/feedback";
@@ -319,6 +320,7 @@ export function Results({
           better estimated conditions. These scores do not change with the hour
           slider. Select a spot to inspect its hourly weather and sunlight.
         </p>
+        <ExposureRibbons spots={d.spots} names={names} />
         <div className="comparison-grid">
           {d.spots.map((s) => (
             <button
@@ -361,6 +363,13 @@ export function Results({
         )}
         {times.length ? (
           <>
+            {!sunlight && (
+              <HourlyCurves times={times} exposure={samples}
+                suitability={new Map((spot.hourly_conditions ?? []).map((hour) => [
+                  Date.parse(hour.timestamp), hour.relative_hourly_suitability,
+                ]))}
+                selected={index} />
+            )}
             <h3 className="hour-label">
               {date(new Date(times[index]).toISOString())} · {solarStatus}
             </h3>

@@ -75,6 +75,9 @@ test("Stitch navigation preserves setup, result, and selected forecast hour", as
   await expect(page).toHaveURL(/#recommendation$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Rooftop");
   await screenshot(page, "390-recommendation-synthetic");
+  await page.getByRole("link", { name: "Recommendation details" }).click();
+  await expect(page.getByRole("heading", { name: "What drives this score" })).toBeVisible();
+  await screenshot(page, "390-recommendation-detail-synthetic");
   await nav.getByRole("link", { name: "Compare", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Compare spots" }),
@@ -232,14 +235,16 @@ test("Shade fallback and SkyScan horizon review preserve raw bearings", async ({
   }
   await page.getByRole("button", { name: "Apply horizon" }).click();
   await page.getByText("Review rooftop horizon").click();
-  await expect(page.getByText(/3 recorded bearings/)).toBeVisible();
+  const review = page.locator("#horizon");
+  await expect(review.getByText(/3 recorded bearings/)).toBeVisible();
   await expect(
-    page.getByText("skyscan · user-supplied horizon estimates"),
+    review.getByText("skyscan · user-supplied horizon estimates"),
   ).toBeVisible();
-  await page.getByLabel("Review bearing").selectOption("90");
-  await expect(page.getByText(/Obstruction angle 12°/)).toBeVisible();
-  await page.getByText("Review rooftop horizon").scrollIntoViewIfNeeded();
+  await review.getByLabel("Review bearing").selectOption("90");
+  await expect(review.getByText(/Obstruction angle 12°/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Horizon profile" })).toBeVisible();
   await screenshot(page, "390-horizon-review-synthetic");
+  await page.getByRole("link", { name: "Back to shade assessment" }).click();
   await page.getByRole("button", { name: "Calibrate Rooftop" }).click();
   await expect(
     page.getByText(/Recorded directions: 0°, 90°, 180°/),
@@ -250,6 +255,79 @@ test("Shade fallback and SkyScan horizon review preserve raw bearings", async ({
   await page.getByRole("button", { name: "Apply horizon" }).click();
   await expect(page.getByText(/Horizon applied/)).toBeVisible();
   expect(posts).toBe(2);
+});
+
+test("Stitch spot controls send selected orientation and restore saved settings", async ({ page }) => {
+  await page.route("**/compare*", (route) => {
+    expect(route.request().postDataJSON().spots[0]).toMatchObject({
+      spot_id: "roof", observer_height_m: 6, orientation_deg: 90,
+    });
+    return route.fulfill({ json: fixture("comparison_success") });
+  });
+  await page.goto("/#spots");
+  await page.getByRole("button", { name: "East", exact: true }).click();
+  await page.getByRole("button", { name: "Second floor, about 6 metres" }).click();
+  await page.getByRole("link", { name: "Saved spot settings" }).click();
+  await page.getByRole("button", { name: "Save settings for Rooftop" }).click();
+  await expect(page.getByRole("status")).toContainText("saved on this device");
+  await screenshot(page, "390-saved-spots");
+  await page.reload();
+  await page.getByRole("button", { name: "Use Rooftop" }).click();
+  await expect(page.getByRole("button", { name: "East", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Find drying window" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Rooftop");
+});
+
+test("browser sound and vibration respect independent feedback controls", async ({ page }) => {
+  await page.addInitScript(() => {
+    const counter = { sound: 0, vibration: 0 };
+    Object.assign(window, { feedbackCalls: counter });
+    Object.defineProperty(window, "AudioContext", { value: class {
+      state = "running";
+      currentTime = 0;
+      destination = {};
+      createOscillator() {
+        return {
+          frequency: { value: 0 }, connect() {}, disconnect() {},
+          start() { counter.sound++; }, stop() {},
+        };
+      }
+      createGain() {
+        return {
+          gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+          connect() {}, disconnect() {},
+        };
+      }
+    } });
+    Object.defineProperty(navigator, "vibrate", { value: () => {
+      counter.vibration++;
+      return true;
+    } });
+  });
+  const counts = () => page.evaluate(() => Reflect.get(window, "feedbackCalls"));
+  await page.route("**/validation/summary", (route) => route.fulfill({ json: fixture("validation_summary") }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Method & evidence" }).click();
+  const sounds = page.getByLabel("Interaction sounds");
+  const haptics = page.getByLabel("Haptic feedback");
+  await expect(sounds).not.toBeChecked();
+  await expect(haptics).not.toBeChecked();
+  await sounds.check();
+  const theme = page.getByRole("button", { name: "Night theme" });
+  await theme.click();
+  await expect.poll(async () => (await counts()).sound).toBeGreaterThan(0);
+  expect((await counts()).vibration).toBe(0);
+  await sounds.uncheck();
+  await haptics.check();
+  const priorSounds = (await counts()).sound;
+  await expect(async () => {
+    await theme.click();
+    expect((await counts()).vibration).toBeGreaterThan(0);
+  }).toPass();
+  expect((await counts()).sound).toBe(priorSounds);
+  await page.reload();
+  await expect(haptics).toBeChecked();
+  await expect(sounds).not.toBeChecked();
 });
 
 test("clearing and re-entering identical SkyScan readings does not report reuse", async ({

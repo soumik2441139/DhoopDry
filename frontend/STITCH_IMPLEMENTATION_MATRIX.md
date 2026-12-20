@@ -12,23 +12,37 @@ visible on one page. The currently tested local Capacitor assets matched the
 production bundle. The APK from the phone report was unavailable for a
 direct byte comparison.
 
-| Stitch reference | Reconstruction status |
-| --- | --- |
-| Branded splash | Dedicated Android entry view with the exported illustration. Physical launch and layout review pending. |
-| Product onboarding | Dedicated mobile view with the exported illustration, composition and Continue action. A qualitative sunlit label replaces the example duration. Full visual comparison pending. |
-| GPS and map location | Dedicated mobile view reusing native-aware GPS and configured MapLibre. Export-specific map layout and a credentialed device test are pending. |
-| Configure drying spot | Dedicated mobile view with the existing spot fields and validation. Export-specific controls and visual comparison are pending. |
-| Analysis processing | Dedicated mobile presentation with the exported illustration, live status and Cancel. Physical Back behavior is pending. |
-| Main drying dashboard | Dedicated mobile result view. Original dashboard layout remains pending. |
-| Detailed recommendation | Shares the dashboard recommendation content. Dedicated export layout remains pending. |
-| Drying spot comparison | Dedicated mobile comparison view. Original card layout and visual comparison are pending. |
-| Hourly drying forecast | Dedicated mobile forecast view that retains the selected hour. Original layout and visual comparison are pending. |
-| Sunlight explorer | Dedicated view using modelled solar elevation and the supplied hourly evidence. Export layout and visual comparison are pending. |
-| SkyScan camera | Existing camera and sensor flow inside Shade. A dedicated camera layout and physical verification are pending. |
-| Horizon profile review | Existing raw-bearing review. Dedicated view and visual comparison are pending. |
-| AI Drying Advisor | Dedicated view connected to the typed Advisor API, including explicit opt-in and deterministic response handling. Full visual comparison and live provider verification are pending. |
-| Saved drying spots | Deferred. Precise-location persistence still needs a consent and deletion flow. |
-| Scientific insights | Existing dedicated evidence view with independent feedback preferences and an optional build reference. The Android bridge uses the system click and Capacitor haptics. Export visual comparison and device feedback checks are pending. |
+| Stitch reference | Layout and visual fidelity | Functional integration and navigation | Remaining discrepancy |
+| --- | --- | --- | --- |
+| Branded splash | Exported motif, brand, and centred opening layout | Android cold entry links to onboarding | Shared header and explicit Continue action differ from the full-screen tappable reference. Phone launch pending. |
+| Product onboarding | Exported cross-section above the headline, Inter copy, and bottom CTA | Continue opens Location | Example duration is a qualitative sunlit label. Only the supplied slide is displayed. |
+| GPS and map location | Map-first layout above the location sheet on narrow screens | City, coordinates, native-aware GPS, and real MapLibre when configured | Reference uses standalone search and an edge-to-edge city map. Credentialed Android rendering and GPS precision checks remain open. |
+| Configure drying spot | Spot chips, compass card, building elevation and floor presets | Each selected spot sends its own height, facing, and shelter. Exact height entry stays available. | The forecast can compare multiple spots, so a selector is needed to switch the active geometry card. |
+| Analysis processing | Exported solar motif and centred status with Cancel | Pending forecast status and native Back cancel the active request | No percentage or server stages are shown because the API does not expose progress. |
+| Main drying dashboard | Summary card, compact hourly bars, two weather tiles, and stacked alternative spots | All scores and weather come from the result. Card links lead to Details, Hourly, and Compare. | Weather is omitted if the comparison has no eligible window. Sample marketing badges and secondary per-spot time ranges are omitted. |
+| Detailed recommendation | Separate summary, physical factors, evidence, and actions | Uses the same immutable forecast and returns to the dashboard or comparison | The API supplies a suitability score and evidence, so the UI omits invented per-factor scores. |
+| Drying spot comparison | Synchronized exposure ribbons with legible unknown and obstruction states | Spot selection carries to hourly and sunlight views | The reference illustration shows a fictitious building. It is omitted here to avoid implying that a real location has the illustrated geometry. |
+| Hourly drying forecast | Solar and suitability curves, selected-hour marker, and weather tiles | Scrubbing changes displayed measurements while preserving the original best-window score | Per-series scales are labelled. Missing values produce gaps. |
+| Sunlight explorer | Dedicated solar trajectory, forecast values, and horizon evidence | Uses modelled angles and timestamps when supplied, otherwise marks trajectory unavailable | The dark architectural viewport in the reference is represented by real charts. Staging returned no trajectory in the live check. |
+| SkyScan camera | Dedicated camera or manual-measurement view | Reuses camera lifecycle, sensor calibration, review, and recovery. Leaving the view removes the preview. | Matching Android camera chrome, device orientation and physical calibration remain open. |
+| Horizon profile review | Separate profile view with existing compass and raw bearing detail | Opens the applied profile for the selected spot and returns to Shade | Physical sensor accuracy and final visual matching remain open. |
+| AI Drying Advisor | Separate prompt actions, evidence, and answer area | Sends an opted-in analysis reference only after intent. Supports fallback, errors and cancellation. | The approved live staging comparison returned no Advisor reference. Browser verification uses fixtures. |
+| Saved drying spots | Stacked spot cards with use and remove actions | Stores settings locally and restores them at the current location without a saved horizon | No coordinates, map pins, or horizon profiles are saved. One saved preset per spot type. |
+| Scientific insights | Evidence view with source and model information | Uses backend validation and exposes persisted sound and haptic preferences plus the build reference | The reference uses separate concept cards. Device feedback and final theme comparisons remain open. |
+
+The original HTML was rendered at 360, 390 and 412 CSS pixels. The local
+reference capture used the exported Tailwind stylesheet. Google’s remote font
+files were unavailable to that capture, so type and icon differences in those
+images include fallback rendering. The Android bundle packages Manrope,
+Inter, and Fira Code locally.
+
+The approved live staging comparison used the public Bhubaneswar city centre
+and two synthetic spots. The endpoint returned 24 Open-Meteo forecast hours,
+two spot results, weather-only geometry and no clear winner. It supplied no
+solar trajectory or Advisor reference. Those features are also exercised
+with clearly labelled local fixtures. No historical audio files were found
+in Git. Android uses the existing system click and Capacitor haptics. Browser
+sound is an opt-in Web Audio cue with an independent vibration preference.
 
 Build from `frontend` with Node 22. Use the approved Android map environment
 described in the [functional handoff](../docs/handoff/SOUMIK_SAGNIK_FUNCTIONAL_CONTRACT.md)
@@ -40,11 +54,29 @@ npm ci
 $env:VITE_BUILD_REF = (git rev-parse --short HEAD).Trim()
 if (git status --porcelain) { $env:VITE_BUILD_REF += "-dirty" }
 npm run android:sync
+Set-Location android
+.\gradlew.bat assembleDebug
+```
+
+On Soumik's machine, set `JAVA_HOME` to JDK 21 and `ANDROID_HOME` to the
+Android SDK with Platform and Build Tools 36 installed before running these
+commands. With a device attached, run from `frontend/android`:
+
+```powershell
+adb devices -l
+adb install -r .\app\build\outputs\apk\debug\app-debug.apk
 ```
 
 Confirm **Method & evidence** displays the build reference. The
 [Android build and device checklist](../docs/ANDROID_DEMO.md) covers local
 debug packaging and physical verification.
+
+The local debug assembly stopped when the Gradle wrapper could not resolve
+its distribution host. This workstation also had no Android SDK or `adb`
+available. On the installed APK, verify hardware Back from processing, camera,
+and forecast views. Check safe areas with the keyboard open, location permission
+and accuracy, camera lifecycle after backgrounding, map tiles on mobile data,
+and actual sound and haptic feedback with each preference independently disabled.
 
 ## Previous implementation
 

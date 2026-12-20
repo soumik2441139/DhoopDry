@@ -1,7 +1,12 @@
 import { lazy, Suspense } from "react";
-import { Results, Method, RecommendationSummary } from "./Results";
+import { App as NativeApp } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
+import { Results, Method } from "./Results";
+import { DryingDashboard, DryingDetails } from "./DryingDashboard";
 import { Geometry } from "./Geometry";
 import { Advisor } from "./Advisor";
+import { SpotGeometry } from "./SpotGeometry";
+import { SavedSpots, type SpotPreset } from "./SavedSpots";
 import { StitchOnboarding, StitchProcessing, StitchSplash } from "./StitchJourney";
 import { mapAvailable } from "./services/mapConfig";
 import {
@@ -21,7 +26,6 @@ const HorizonReview = lazy(() =>
 import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Sun,
   LocateFixed,
   MapPin,
   House,
@@ -33,6 +37,8 @@ import {
   ScanLine,
 } from "lucide-react";
 import "@fontsource-variable/manrope";
+import "@fontsource-variable/inter";
+import "@fontsource/fira-code/latin-500.css";
 import "./style.css";
 import "./mobile.css";
 import { demo, plan, message, type S, type Point } from "./services/api";
@@ -72,8 +78,11 @@ function App() {
     [mapped, map] = useState(false);
   const [profiles, apply] = useState<Record<string, S["SkyScanProfile"]>>({}),
     [scanning, focus] = useState("");
+  const [reviewing, setReviewing] = useState("");
   const [deadline, setDeadline] = useState("");
   const [advisorEnabled, setAdvisorEnabled] = useState(false);
+  const [configuring, selectConfiguring] = useState("roof");
+  const [orientations, setOrientations] = useState<Record<string, number | undefined>>({});
   const [spotNames, rename] = useState<Record<string, string>>({});
   const [sheltered, setSheltered] = useState<Record<string, boolean>>({});
   const [evidence, setEvidence] = useState<
@@ -82,6 +91,8 @@ function App() {
   const [invalidated, setInvalidated] = useState<Record<string, boolean>>({});
   const [positionFix, setPositionFix] = useState<LocationFix>();
   const active = useRef<AbortController | null>(null);
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
   const location: Point = {
     latitude: Number(coords[0]),
     longitude: Number(coords[1]),
@@ -95,6 +106,24 @@ function App() {
     fail("");
     status("");
   }
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== "android") return;
+    const listener = NativeApp.addListener("backButton", ({ canGoBack }) => {
+      if (busyRef.current) {
+        active.current?.abort();
+        fail("");
+        status("");
+      } else if (canGoBack) {
+        window.history.back();
+      } else {
+        void NativeApp.exitApp();
+      }
+    });
+    void listener.catch(() => {});
+    return () => {
+      void listener.then((handle) => handle.remove()).catch(() => {});
+    };
+  }, []);
   function move(name: string, p: string[]) {
     reset();
     apply({});
@@ -156,6 +185,17 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [busy]);
   const chosen = spots.filter((s) => ids.includes(s.id));
+  const configured = chosen.find((s) => s.id === configuring) ?? chosen[0];
+  const preset: SpotPreset | undefined = configured && heights[configured.id]?.trim() &&
+    Number(heights[configured.id]) >= 0 && Number(heights[configured.id]) <= 1000 ? {
+      type: configured.id,
+      name: spotNames[configured.id]?.trim() || configured.name,
+      height: heights[configured.id],
+      orientation: orientations[configured.id],
+      sheltered: sheltered[configured.id] ?? false,
+    } : undefined;
+  const scanSpot = chosen.find((spot) => spot.id === scanning);
+  const reviewedProfile = profiles[reviewing];
   const names = Object.fromEntries(
     chosen.map((s) => [s.id, spotNames[s.id]?.trim() || s.name]),
   );
@@ -183,6 +223,7 @@ function App() {
             type: s.type,
             location: pins[s.id] || location,
             observer_height_m: Number(heights[s.id]),
+            orientation_deg: orientations[s.id],
             overhead_obstruction: sheltered[s.id] ? "rain shelter" : undefined,
             horizon_profile: evidence[s.id]?.profile.samples.length
               ? evidence[s.id]?.profile
@@ -218,10 +259,31 @@ function App() {
   }
   const viewingForecast = Boolean(result && forecastSection(section));
   const processing = Boolean(busy && busy !== "Locating…");
+  const previousSection = useRef(section);
+  function captureHorizon(spotId: string) {
+    return (
+      <Suspense fallback={<p role="status">Opening SkyScan…</p>}>
+        <Scan
+          point={pins[spotId] || location}
+          profile={profiles[spotId]}
+          save={(profile) => {
+            reset();
+            setEvidence((current) => ({ ...current, [spotId]: undefined }));
+            apply((current) => ({ ...current, [spotId]: profile }));
+            focus("");
+            if (section === "skyscan") go("shade");
+          }}
+        />
+      </Suspense>
+    );
+  }
   useEffect(() => {
     if (result && section === "recommendation")
       document.querySelector<HTMLElement>("#recommendation h1")?.focus();
-    if (section !== "shade") focus("");
+    if (section !== "skyscan" && (section !== "shade" || previousSection.current === "skyscan")) {
+      focus("");
+    }
+    previousSection.current = section;
   }, [result, section]);
   useEffect(() => {
     if (window.matchMedia("(max-width: 780px)").matches &&
@@ -242,6 +304,7 @@ function App() {
         Skip to content
       </a>
       <MobileHeader
+        section={section}
         method={method}
         onMethod={() => {
           if (method) go(returnSection.current);
@@ -266,24 +329,27 @@ function App() {
         )}
         {method && <Method data={result} />}
         {section === "splash" && <StitchSplash />}
+        {section === "saved" && (
+          <SavedSpots configured={preset} restore={(spot) => {
+            reset();
+            invalidateSpot(spot.type);
+            pin((current) => Object.fromEntries(
+              Object.entries(current).filter(([id]) => id !== spot.type),
+            ));
+            select((current) => current.includes(spot.type) ? current : [...current, spot.type]);
+            rename((current) => ({ ...current, [spot.type]: spot.name }));
+            setHeight((current) => ({ ...current, [spot.type]: spot.height }));
+            setOrientations((current) => ({ ...current, [spot.type]: spot.orientation }));
+            setSheltered((current) => ({ ...current, [spot.type]: spot.sheltered }));
+            selectConfiguring(spot.type);
+            go("spots");
+          }} />
+        )}
         {result && (
           <div hidden={!viewingForecast}>
-            <section className="hero recommendation-card" id="recommendation">
-              <div className="recommendation-content">
-                <RecommendationSummary
-                  comparison={result.comparison}
-                  names={names}
-                />
-                <a className="action-link" href="#comparison">
-                  See spot comparison{" "}
-                  <ArrowRight size={18} aria-hidden="true" />
-                </a>
-                <a className="inline-link" href="#advisor">Drying Advisor</a>
-              </div>
-              <div className="recommendation-symbol" aria-hidden="true">
-                <Sun />
-              </div>
-            </section>
+            {section === "details"
+              ? <DryingDetails result={result} names={names} />
+              : <DryingDashboard result={result} names={names} />}
             <Results
               data={result}
               names={names}
@@ -294,7 +360,7 @@ function App() {
             {section === "advisor" && <Advisor result={result} />}
           </div>
         )}
-        {!method && !viewingForecast && section !== "splash" && (
+        {!method && !viewingForecast && section !== "splash" && section !== "saved" && (
           <>
             <section className="hero welcome-card" id="welcome">
               <StitchOnboarding />
@@ -457,6 +523,24 @@ function App() {
                       </button>
                     ))}
                   </div>
+                  {configured && (
+                    <SpotGeometry
+                      spots={chosen}
+                      spotId={configured.id}
+                      selectSpot={selectConfiguring}
+                      orientation={orientations[configured.id]}
+                      selectOrientation={(degrees) => {
+                        reset();
+                        setOrientations({ ...orientations, [configured.id]: degrees });
+                      }}
+                      height={heights[configured.id]}
+                      selectHeight={(metres) => {
+                        reset();
+                        invalidateSpot(configured.id);
+                        setHeight({ ...heights, [configured.id]: metres });
+                      }}
+                    />
+                  )}
                   <details>
                     <summary>
                       <SlidersHorizontal size={16} />
@@ -552,6 +636,7 @@ function App() {
                     <input type="checkbox" checked={advisorEnabled} onChange={(event) => setAdvisorEnabled(event.target.checked)} />
                     Enable Advisor explanations for this forecast
                   </label>
+                  <a className="inline-link" href="#saved">Saved spot settings</a>
                 </section>
               </div>
               {mapAvailable && mapped && valid && (
@@ -713,8 +798,8 @@ function App() {
                           reset();
                           if (scanning === s.id) focus("");
                           else {
-                            go("shade");
                             focus(s.id);
+                            go(window.matchMedia("(max-width: 780px)").matches ? "skyscan" : "shade");
                           }
                         }}
                       >
@@ -726,7 +811,12 @@ function App() {
                             Horizon applied. {profiles[s.id].warnings.join(" ")}
                           </p>
                           <details>
-                            <summary>
+                            <summary onClick={(event) => {
+                              if (!window.matchMedia("(max-width: 780px)").matches) return;
+                              event.preventDefault();
+                              setReviewing(s.id);
+                              go("horizon");
+                            }}>
                               Review {s.name.toLowerCase()} horizon
                             </summary>
                             <Suspense
@@ -759,29 +849,31 @@ function App() {
                           </button>
                         </div>
                       )}
-                      {valid && scanning === s.id && (
-                        <Suspense
-                          fallback={<p role="status">Opening SkyScan…</p>}
-                        >
-                          <Scan
-                            point={pins[s.id] || location}
-                            profile={profiles[s.id]}
-                            save={(p) => {
-                              reset();
-                              setEvidence((current) => ({
-                                ...current,
-                                [s.id]: undefined,
-                              }));
-                              apply((current) => ({ ...current, [s.id]: p }));
-                              focus("");
-                            }}
-                          />
-                        </Suspense>
+                      {valid && scanning === s.id && section === "shade" && (
+                        <div className="stitch-inline-capture">{captureHorizon(s.id)}</div>
                       )}
                     </div>
                   ))}
                 </details>
               </section>
+              {section === "skyscan" && (
+                <section id="skyscan" className="panel stitch-capture">
+                  <a className="inline-link" href="#shade">Back to shade assessment</a>
+                  <h1>SkyScan</h1>
+                  {valid && scanSpot ? captureHorizon(scanSpot.id) : <p>Choose a spot from Shade to start SkyScan.</p>}
+                </section>
+              )}
+              {section === "horizon" && (
+                <section id="horizon" className="panel stitch-profile">
+                  <a className="inline-link" href="#shade">Back to shade assessment</a>
+                  <h1>Horizon profile</h1>
+                  {reviewedProfile ? (
+                    <Suspense fallback={<p>Opening the saved horizon…</p>}>
+                      <HorizonReview key={reviewedProfile.profile_id} profile={reviewedProfile} />
+                    </Suspense>
+                  ) : <p>Apply a SkyScan profile before opening its review.</p>}
+                </section>
+              )}
               {error && <p role="alert">{error}</p>}
               <div
                 className="actions panel analysis-actions"
