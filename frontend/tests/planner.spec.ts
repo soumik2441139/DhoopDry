@@ -180,6 +180,7 @@ test("mobile city selection works with geolocation denied", async ({
   context,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 });
+  await page.getByRole("link", { name: "Continue", exact: true }).click();
   const cdp = await context.newCDPSession(page);
   await cdp.send("Browser.setPermission", {
     origin: new URL(page.url()).origin,
@@ -199,6 +200,7 @@ test("mobile city selection works with geolocation denied", async ({
     });
     return route.fulfill({ json: sample("comparison_success") });
   });
+  await page.getByRole("link", { name: "Continue to spots" }).click();
   await action(page).click();
   await expect(page.getByRole("heading", { name: "Rooftop" })).toBeVisible();
   expect(
@@ -408,6 +410,7 @@ test("a lost SkyScan camera returns to manual entry and can restart", async ({ p
 
 test("camera assisted sample requires review and can be discarded", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#shade");
   await page.getByText(/SkyScan ·/).click();
   await page.getByText("Calibrate Rooftop").click();
   await useCanvasCamera(page);
@@ -468,11 +471,15 @@ test("mobile journey", async ({ page }) => {
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(360);
   await fits();
+  await page.getByRole("link", { name: "Continue", exact: true }).click();
+  await page.getByRole("link", { name: "Continue to spots" }).click();
   await action(page).click();
+  await page.getByRole("link", { name: "Compare", exact: true }).click();
   await expect(page.getByText("Compare spots")).toBeVisible();
   await fits();
 });
 test("planner fits narrow phones through desktop widths", async ({ page }) => {
+  await page.goto("/#shade");
   await page.getByText(/AutoShadow · Check/).click();
   for (const width of [320, 360, 375, 390, 414, 430, 768, 1024, 1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 850 });

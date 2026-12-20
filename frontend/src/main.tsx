@@ -1,6 +1,8 @@
 import { lazy, Suspense } from "react";
 import { Results, Method, RecommendationSummary } from "./Results";
 import { Geometry } from "./Geometry";
+import { Advisor } from "./Advisor";
+import { StitchOnboarding, StitchProcessing, StitchSplash } from "./StitchJourney";
 import { mapAvailable } from "./services/mapConfig";
 import {
   forecastSection,
@@ -71,6 +73,7 @@ function App() {
   const [profiles, apply] = useState<Record<string, S["SkyScanProfile"]>>({}),
     [scanning, focus] = useState("");
   const [deadline, setDeadline] = useState("");
+  const [advisorEnabled, setAdvisorEnabled] = useState(false);
   const [spotNames, rename] = useState<Record<string, string>>({});
   const [sheltered, setSheltered] = useState<Record<string, boolean>>({});
   const [evidence, setEvidence] = useState<
@@ -198,6 +201,7 @@ function App() {
           })),
         },
         c.signal,
+        { advisor: advisorEnabled },
       );
       if (!data?.comparison || !data.weather?.hours || !data.spots?.length)
         throw Error("Incomplete forecast. Try again.");
@@ -213,11 +217,18 @@ function App() {
     }
   }
   const viewingForecast = Boolean(result && forecastSection(section));
+  const processing = Boolean(busy && busy !== "Locating…");
   useEffect(() => {
     if (result && section === "recommendation")
       document.querySelector<HTMLElement>("#recommendation h1")?.focus();
     if (section !== "shade") focus("");
   }, [result, section]);
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 780px)").matches &&
+        window.location.hash !== "#spot-map") {
+      window.scrollTo(0, 0);
+    }
+  }, [section]);
   return (
     <>
       <a
@@ -242,6 +253,7 @@ function App() {
       />
       <main
         className="wrap app-main"
+        data-screen={processing && !method ? "processing" : section}
         id="main-content"
         tabIndex={-1}
         ref={main}
@@ -253,6 +265,7 @@ function App() {
           </p>
         )}
         {method && <Method data={result} />}
+        {section === "splash" && <StitchSplash />}
         {result && (
           <div hidden={!viewingForecast}>
             <section className="hero recommendation-card" id="recommendation">
@@ -265,6 +278,7 @@ function App() {
                   See spot comparison{" "}
                   <ArrowRight size={18} aria-hidden="true" />
                 </a>
+                <a className="inline-link" href="#advisor">Drying Advisor</a>
               </div>
               <div className="recommendation-symbol" aria-hidden="true">
                 <Sun />
@@ -275,12 +289,15 @@ function App() {
               names={names}
               evidence={evidence}
               edit={() => go("spots")}
+              sunlight={section === "sunlight"}
             />
+            {section === "advisor" && <Advisor result={result} />}
           </div>
         )}
-        {!method && !viewingForecast && (
+        {!method && !viewingForecast && section !== "splash" && (
           <>
             <section className="hero welcome-card" id="welcome">
+              <StitchOnboarding />
               <div className="welcome-content">
                 <small>Winter laundry planner</small>
                 <h1 tabIndex={-1}>
@@ -308,7 +325,7 @@ function App() {
                 );
               }}
             >
-              <div className="planner-grid">
+              <div className="planner-grid" data-planner-panels>
                 <section
                   className="panel"
                   id="location"
@@ -398,6 +415,11 @@ function App() {
                   {mapAvailable && mapped && (
                     <a href="#spot-map" className="inline-link">
                       Go to map and pins
+                    </a>
+                  )}
+                  {valid && (
+                    <a className="action-link stitch-screen-next" href="#spots">
+                      Continue to spots <ArrowRight aria-hidden="true" />
                     </a>
                   )}
                 </section>
@@ -523,9 +545,13 @@ function App() {
                     />
                   </label>
                   <p id="deadline-hint">
-                    Uses your device’s time zone. Only windows that end by this
-                    time are considered.
+                    Uses your device time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone}).
+                    Only windows that end by this time are considered.
                   </p>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={advisorEnabled} onChange={(event) => setAdvisorEnabled(event.target.checked)} />
+                    Enable Advisor explanations for this forecast
+                  </label>
                 </section>
               </div>
               {mapAvailable && mapped && valid && (
@@ -763,6 +789,7 @@ function App() {
               >
                 {busy ? (
                   <>
+                    {processing && <StitchProcessing spotCount={chosen.length} />}
                     <span role="status">{busy}</span>
                     {busy !== "Locating…" && (
                       <div className="analysis-progress" aria-hidden="true">

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 175" aria-label="Sunlight moving across residential building">
+          <rect width="300" height="175" rx="8" fill="#13232E"></rect>
+          <path d="M 25 135 Q 150 20 275 135" stroke="#F4B942" stroke-width="2" stroke-dasharray="5 5" fill="none"></path>
+          <circle cx="178" cy="64" r="14" fill="#F4B942"></circle>
+          <circle cx="178" cy="64" r="22" stroke="#F4B942" stroke-width="1.5" stroke-opacity="0.4" fill="none"></circle>
+          <rect x="85" y="95" width="130" height="60" fill="#2B3E4D" stroke="#667989" stroke-width="1.5"></rect>
+          <rect x="85" y="88" width="130" height="7" fill="#F4B942"></rect>
+          <polygon points="85,155 45,155 85,115" fill="#091D2A" opacity="0.65"></polygon>
+        </svg>

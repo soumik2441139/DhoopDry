@@ -17,7 +17,11 @@ export function feedbackPreferences(): Preferences {
 }
 
 export function saveFeedbackPreferences(value: Preferences) {
-  localStorage.setItem(key, JSON.stringify(value));
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Some WebViews block local storage.
+  }
 }
 
 const confirms = new Set<FeedbackEvent>(["gps", "horizon-saved", "analysis", "advisor", "success"]);

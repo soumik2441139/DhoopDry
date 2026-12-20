@@ -1,5 +1,53 @@
 # Stitch implementation matrix
 
+## Android reconstruction
+
+The release worktree starts at integration commit `683f320`. The supplied
+`stitch_git_integration_setup (1).zip` contains all 15 `code.html` references
+and the example SkyScan photo. Use the HTML as the visual baseline. The older
+captures and status table below describe the previous implementation.
+
+The earlier mobile build used hash links to scroll between panels that stayed
+visible on one page. The currently tested local Capacitor assets matched the
+production bundle. The APK from the phone report was unavailable for a
+direct byte comparison.
+
+| Stitch reference | Reconstruction status |
+| --- | --- |
+| Branded splash | Dedicated Android entry view with the exported illustration. Physical launch and layout review pending. |
+| Product onboarding | Dedicated mobile view with the exported illustration, composition and Continue action. A qualitative sunlit label replaces the example duration. Full visual comparison pending. |
+| GPS and map location | Dedicated mobile view reusing native-aware GPS and configured MapLibre. Export-specific map layout and a credentialed device test are pending. |
+| Configure drying spot | Dedicated mobile view with the existing spot fields and validation. Export-specific controls and visual comparison are pending. |
+| Analysis processing | Dedicated mobile presentation with the exported illustration, live status and Cancel. Physical Back behavior is pending. |
+| Main drying dashboard | Dedicated mobile result view. Original dashboard layout remains pending. |
+| Detailed recommendation | Shares the dashboard recommendation content. Dedicated export layout remains pending. |
+| Drying spot comparison | Dedicated mobile comparison view. Original card layout and visual comparison are pending. |
+| Hourly drying forecast | Dedicated mobile forecast view that retains the selected hour. Original layout and visual comparison are pending. |
+| Sunlight explorer | Dedicated view using modelled solar elevation and the supplied hourly evidence. Export layout and visual comparison are pending. |
+| SkyScan camera | Existing camera and sensor flow inside Shade. A dedicated camera layout and physical verification are pending. |
+| Horizon profile review | Existing raw-bearing review. Dedicated view and visual comparison are pending. |
+| AI Drying Advisor | Dedicated view connected to the typed Advisor API, including explicit opt-in and deterministic response handling. Full visual comparison and live provider verification are pending. |
+| Saved drying spots | Deferred. Precise-location persistence still needs a consent and deletion flow. |
+| Scientific insights | Existing dedicated evidence view with independent feedback preferences and an optional build reference. The Android bridge uses the system click and Capacitor haptics. Export visual comparison and device feedback checks are pending. |
+
+Build from `frontend` with Node 22. Use the approved Android map environment
+described in the [functional handoff](../docs/handoff/SOUMIK_SAGNIK_FUNCTIONAL_CONTRACT.md)
+if the build should include tiles. The build uses city and coordinate entry
+when the map is unavailable.
+
+```powershell
+npm ci
+$env:VITE_BUILD_REF = (git rev-parse --short HEAD).Trim()
+if (git status --porcelain) { $env:VITE_BUILD_REF += "-dirty" }
+npm run android:sync
+```
+
+Confirm **Method & evidence** displays the build reference. The
+[Android build and device checklist](../docs/ANDROID_DEMO.md) covers local
+debug packaging and physical verification.
+
+## Previous implementation
+
 Base `430b97786aa1673e9754ec039f1b5aad1ee37823`. The 15 references are the `code.html` files within the supplied `stitch_git_integration_setup` archive. The candidate uses the export's Winter Ivory, navy, ice and amber palette, rounded panels, compact header, bottom navigation, dark measurement surfaces and Manrope headings. It reuses the locally bundled Manrope face for the body, and Lucide for controls. The static previews and their sample outputs remain design references.
 
 The repository includes [before](docs/stitch/before-390.png) and [after](docs/stitch/after-390.png) captures at 390 CSS pixels from the staging builds. The full screenshot set and recording are in the implementation handoff.

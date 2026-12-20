@@ -8,8 +8,10 @@ import {
   Wind,
 } from "lucide-react";
 import { HorizonChart } from "./Geometry";
+import { SolarPath } from "./SolarPath";
 import { provenanceLabel } from "./provenance-label";
 import { validation, message, type S } from "./services/api";
+import { feedbackPreferences, saveFeedbackPreferences } from "./services/feedback";
 export const date = (v: string) =>
   new Date(v).toLocaleString("en-GB", {
     month: "short",
@@ -39,6 +41,12 @@ function Source({ item: i }: { item: S["DataProvenance"] }) {
 export function Method({ data }: { data?: S["ComparisonResult"] }) {
   const [info, set] = useState<S["ValidationSummary"]>(),
     [error, fail] = useState("");
+  const [feedback, setFeedback] = useState(feedbackPreferences);
+  function changeFeedback(key: keyof typeof feedback, checked: boolean) {
+    const updated = { ...feedback, [key]: checked };
+    saveFeedbackPreferences(updated);
+    setFeedback(updated);
+  }
   useEffect(() => {
     const c = new AbortController();
     validation(c.signal)
@@ -51,6 +59,18 @@ export function Method({ data }: { data?: S["ComparisonResult"] }) {
   return (
     <section className="panel" id="evidence">
       <h1 className="screen-title">Scientific insights</h1>
+      <fieldset>
+        <legend>Interaction feedback</legend>
+        <label>
+          <input type="checkbox" checked={feedback.sounds} onChange={(event) => changeFeedback("sounds", event.target.checked)} />
+          Interaction sounds
+        </label>
+        <label>
+          <input type="checkbox" checked={feedback.haptics} onChange={(event) => changeFeedback("haptics", event.target.checked)} />
+          Haptic feedback
+        </label>
+      </fieldset>
+      {import.meta.env.VITE_BUILD_REF && <p>Build {import.meta.env.VITE_BUILD_REF}</p>}
       <h2>How the forecast works</h2>
       <p>
         Warmer, drier air, stronger wind and more received sunlight generally
@@ -189,11 +209,13 @@ export function Results({
   names,
   evidence,
   edit,
+  sunlight,
 }: {
   data: S["ComparisonResult"];
   names: Record<string, string>;
   evidence: Record<string, S["HorizonEvidence"] | undefined>;
   edit: () => void;
+  sunlight: boolean;
 }) {
   const [id, pick] = useState(d.comparison.winner_spot_id);
   const spot = d.spots.find((s) => s.spot_id === id) || d.spots[0];
@@ -317,9 +339,9 @@ export function Results({
           Explore hourly forecast
         </a>
       </section>
-      <section className="panel" id="hourly">
+      <section className="panel" id={sunlight ? "sunlight" : "hourly"}>
         <h2>
-          <CalendarClock size={21} aria-hidden="true" /> Hourly forecast
+          <CalendarClock size={21} aria-hidden="true" /> {sunlight ? "Sunlight explorer" : "Hourly forecast"}
         </h2>
         <p className="forecast-spot">{names[spot.spot_id] || spot.spot_id}</p>
         {spot.geometry_evidence && (
@@ -404,7 +426,8 @@ export function Results({
             <p>
               Estimated horizontal radiation · Grey indicates an open-sky estimate
               for unknown shade. Gold indicates a clear direct-sun direction.
-              Stripes indicate missing radiation. Times use your device zone.
+              Stripes indicate missing radiation. Times use{" "}
+              {Intl.DateTimeFormat().resolvedOptions().timeZone}.
             </p>
             <div className="weather-grid">
               {metrics.map(([name, value, unit, Icon]) => (
@@ -424,7 +447,9 @@ export function Results({
                 : `${measurement.format(w.precipitation_mm)} mm`}
               .
             </p>
-            <details className="insight-card">
+            {sunlight && <SolarPath trajectory={spot.solar_trajectory ?? []} selected={position} />}
+            {!sunlight && <a className="inline-link" href="#sunlight">Explore sunlight</a>}
+            <details className="insight-card" open={sunlight || undefined}>
               <summary>Sun position and local horizon</summary>
               {position ? (
                 <p>Solar elevation {position.elevation_deg.toFixed(1)}° · Azimuth{" "}
@@ -475,6 +500,7 @@ export function Results({
           </p>
           <p>{spot.geometry_assumptions.join(" · ")}</p>
         </details>
+        {sunlight && <a className="inline-link" href="#hourly">Back to hourly forecast</a>}
       </section>
     </>
   );

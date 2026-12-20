@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import {
   ChartNoAxesColumn,
   Clock3,
@@ -6,10 +7,12 @@ import {
   MapPin,
   Moon,
   ScanLine,
+  Sparkles,
   Sun,
 } from "lucide-react";
 
 const sections = [
+  "splash",
   "welcome",
   "location",
   "spots",
@@ -17,19 +20,23 @@ const sections = [
   "recommendation",
   "comparison",
   "hourly",
+  "sunlight",
+  "advisor",
   "evidence",
 ] as const;
 export type Section = (typeof sections)[number];
 export const forecastSection = (section: Section) =>
   section === "recommendation" ||
   section === "comparison" ||
-  section === "hourly";
+  section === "hourly" ||
+  section === "sunlight" ||
+  section === "advisor";
 
 function currentSection(): Section {
   if (window.location.hash === "#spot-map") return "location";
   return (
     sections.find((section) => `#${section}` === window.location.hash) ??
-    "welcome"
+    (Capacitor.getPlatform() === "android" ? "splash" : "welcome")
   );
 }
 
@@ -100,6 +107,7 @@ export function MobileNavigation({
     { id: "recommendation", label: "Window", icon: Sun },
     { id: "comparison", label: "Compare", icon: ChartNoAxesColumn },
     { id: "hourly", label: "Hourly", icon: Clock3 },
+    { id: "advisor", label: "Advisor", icon: Sparkles },
   ];
   const links =
     result && forecastSection(section)
@@ -113,7 +121,11 @@ export function MobileNavigation({
         <a
           href={`#${id}`}
           key={id}
-          aria-current={section === id ? "location" : undefined}
+          aria-current={
+            section === id || (section === "sunlight" && id === "hourly")
+              ? "location"
+              : undefined
+          }
         >
           <Icon size={20} aria-hidden="true" />
           {label}

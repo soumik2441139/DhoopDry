@@ -30,9 +30,10 @@ test("Stitch navigation preserves setup, result, and selected forecast hour", as
   });
   await page.goto("/");
   await screenshot(page, "390-welcome");
-  await page.getByRole("link", { name: "Plan a drying window" }).click();
+  await page.getByRole("link", { name: "Continue", exact: true }).click();
   await expect(page).toHaveURL(/#location$/);
   await page.getByLabel("Choose a city").selectOption("Delhi");
+  await expect(page.getByRole("heading", { name: "Shade assessment" })).not.toBeVisible();
   await screenshot(page, "390-location");
   await page.getByRole("button", { name: "Choose on map" }).click();
   await page.getByRole("link", { name: "Go to map and pins" }).click();
@@ -58,9 +59,13 @@ test("Stitch navigation preserves setup, result, and selected forecast hour", as
   await expect(
     page.getByRole("heading", { name: "Shade assessment" }),
   ).toBeInViewport();
+  await expect(page.getByLabel("Choose a city")).not.toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/#spots$/);
+  await expect(page.getByLabel("Choose a city")).not.toBeVisible();
+  await nav.getByRole("link", { name: "Location" }).click();
   await expect(page.getByLabel("Choose a city")).toHaveValue("Delhi");
+  await nav.getByRole("link", { name: "Spots" }).click();
   await page.getByRole("button", { name: "Find drying window" }).click();
   await expect(page.getByRole("status")).toContainText(
     "Checking sunlight and weather",
@@ -104,6 +109,46 @@ test("Stitch navigation preserves setup, result, and selected forecast hour", as
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("html")).toHaveClass(/night-theme/);
   await screenshot(page, "390-hourly-night-synthetic");
+});
+
+test("Advisor asks only after explicit intent and displays the deterministic reply", async ({ page }) => {
+  const result = fixture("comparison_success");
+  result.advisor_reference = "test-reference";
+  await page.route("**/compare*", (route) => {
+    expect(new URL(route.request().url()).searchParams.get("include_advisor")).toBe("true");
+    return route.fulfill({ json: result });
+  });
+  let questions = 0;
+  await page.route("**/advisor", (route) => {
+    questions++;
+    expect(route.request().postDataJSON()).toEqual({
+      analysis_reference: "test-reference",
+      topic: "sunlight",
+    });
+    return route.fulfill({
+      json: {
+        summary: "The rooftop receives more sunlight during the forecast window.",
+        comparison: result.comparison,
+        reasons: [{ evidence_id: "sun", text: "Direct sunlight is available." }],
+        warnings: [],
+        uncertainty: "Shade geometry is incomplete.",
+        actions: ["Check local obstructions."],
+        suggested_topics: [],
+        generation_source: "deterministic_fallback",
+        model_id: null,
+      },
+    });
+  });
+  await page.goto("/#spots");
+  await page.getByLabel("Enable Advisor explanations for this forecast").check();
+  await page.getByRole("button", { name: "Find drying window" }).click();
+  await page.getByRole("link", { name: "Drying Advisor" }).click();
+  await expect(page.getByRole("heading", { name: "Drying Advisor" })).toBeVisible();
+  expect(questions).toBe(0);
+  await page.getByRole("button", { name: "What changes the sunlight?" }).click();
+  await expect(page.getByRole("heading", { name: "Forecast explanation" })).toBeVisible();
+  await expect(page.getByText("Shade geometry is incomplete.")).toBeVisible();
+  await screenshot(page, "390-advisor-fallback");
 });
 
 test("Shade fallback and SkyScan horizon review preserve raw bearings", async ({
@@ -296,18 +341,20 @@ test("welcome art, rain alerts, and unknown radiation remain legible in night th
   await page.goto("/");
   const theme = page.getByRole("button", { name: "Night theme" });
   await theme.click();
-  for (const width of [600, 768, 1024]) {
+  for (const width of [360, 390, 412, 600, 768]) {
     await page.setViewportSize({ width, height: 900 });
-    const copy = await page.locator(".welcome-content").boundingBox();
+    const copy = await page.locator(".stitch-onboarding h1").boundingBox();
     const illustration = await page
-      .locator(".welcome-illustration")
+      .locator(".stitch-onboarding img")
       .boundingBox();
-    expect(copy && illustration && copy.x + copy.width <= illustration.x).toBe(
+    expect(copy && illustration && illustration.y + illustration.height <= copy.y).toBe(
       true,
     );
   }
   await page.setViewportSize({ width: 768, height: 900 });
   await screenshot(page, "768-night-welcome");
+  await page.getByRole("link", { name: "Continue", exact: true }).click();
+  await page.getByRole("link", { name: "Continue to spots" }).click();
   await page.getByRole("button", { name: "Find drying window" }).click();
   const alert = page
     .getByRole("alert")
@@ -315,6 +362,10 @@ test("welcome art, rain alerts, and unknown radiation remain legible in night th
   await expect(alert).toBeVisible();
   expect(await contrast(alert)).toBeGreaterThanOrEqual(4.5);
   await screenshot(page, "768-night-rain-alert");
+  await theme.click();
+  expect(await contrast(alert)).toBeGreaterThanOrEqual(4.5);
+  await theme.click();
+  await page.getByRole("link", { name: "Hourly", exact: true }).click();
   const chart = page.getByRole("group", {
     name: "Estimated horizontal radiation by forecast hour",
   });
@@ -322,6 +373,5 @@ test("welcome art, rain alerts, and unknown radiation remain legible in night th
   await expect(unknown).toBeVisible();
   expect(await contrast(unknown, true)).toBeGreaterThanOrEqual(3);
   await theme.click();
-  expect(await contrast(alert)).toBeGreaterThanOrEqual(4.5);
   expect(await contrast(unknown, true)).toBeGreaterThanOrEqual(3);
 });
