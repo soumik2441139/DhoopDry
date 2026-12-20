@@ -1,4 +1,4 @@
-﻿# Recording the drying planner
+# Recording the drying planner
 
 Use the approved HTTPS frontend with its staging API configured. Confirm that the page opens without a synthetic-data banner. For a local recording, run the integration backend and frontend as described in FRONTEND_HANDOFF.md. Identify that recording as a local integration demo. City coordinates avoid sharing a personal location.
 
@@ -10,4 +10,4 @@ Use the approved HTTPS frontend with its staging API configured. Confirm that th
 6. Open **Method & evidence**. Show the weather source, model and validation evidence returned by the backend. Describe the recommendation as a comparison of drying conditions.
 
 For mobile, record in portrait and scroll to the forecast-hour control. If the configured map is available, open **Choose on map**, check attribution and zoom, and place a balcony pin. City and coordinate inputs are available if tiles or WebGL fail. Avoid recording API keys or a private address.
-For the hosted recording, verify the staging build revision with Soumik and rehearse the flow from the approved Amplify URL on desktop and in portrait. The existing screenshots were captured locally.
+Record from [Amplify staging](https://staging.dqfbmvkz2zy41.amplifyapp.com). Both cities and manual SkyScan profile reuse passed from that origin. For the map segment, place a balcony pin and keep the AWS and HERE attribution visible.
