@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Camera, Compass, ScanLine } from "lucide-react";
+import { provenanceLabel } from "./provenance-label";
 import { message, scan, type S, type Point } from "./services/api";
 const cardinal = [
   { label: "North", short: "N", angle: 0 },
@@ -24,6 +25,7 @@ function Guide({
   const live = useRef(true);
   const [starting, setStarting] = useState(false);
   const stream = useRef<MediaStream | null>(null);
+  const removeTrackListener = useRef<(() => void) | null>(null);
   const generation = useRef(0);
   const previous = useRef<{
     heading: number;
@@ -96,6 +98,8 @@ function Guide({
   );
   const stop = useCallback(() => {
     generation.current++;
+    removeTrackListener.current?.();
+    removeTrackListener.current = null;
     stream.current?.getTracks().forEach((t) => t.stop());
     stream.current = null;
     if (video.current) video.current.srcObject = null;
@@ -167,6 +171,24 @@ function Guide({
         return;
       }
       stream.current = media;
+      const track = media.getVideoTracks()[0];
+      const handleCameraEnded = () => {
+        if (stream.current !== media) return;
+        stop();
+        show(false);
+        setStarting(false);
+        clearReading();
+        set(
+          "Camera stopped. Restart the preview or enter measurements manually.",
+        );
+      };
+      if (!track || track.readyState === "ended") {
+        handleCameraEnded();
+        return;
+      }
+      track.addEventListener("ended", handleCameraEnded, { once: true });
+      removeTrackListener.current = () =>
+        track.removeEventListener("ended", handleCameraEnded);
       video.current.srcObject = media;
       show(true);
     } catch {
@@ -529,7 +551,7 @@ export function Scan({
             })}
           </svg>
           <p>
-            Measured directions:{" "}
+            Recorded directions:{" "}
             {samples.map((s) => `${s.azimuth_deg}°`).join(", ")}. Other
             directions have not been measured. Select a sample to edit or
             discard it.
@@ -661,7 +683,7 @@ export function HorizonReview({ profile }: { profile: S["SkyScanProfile"] }) {
         role="img"
         aria-label={
           sparse
-            ? "Compass of measured directions. Gaps have no measurements."
+            ? "Compass showing the bearings recorded in SkyScan."
             : "Compass of interpolated profile directions."
         }
       >
@@ -710,7 +732,7 @@ export function HorizonReview({ profile }: { profile: S["SkyScanProfile"] }) {
         <p>
           {horizon.samples.length}{" "}
           {sparse
-            ? "measured bearings. Unmeasured directions remain gaps in the observations."
+            ? "recorded bearings. Directions between them were not measured directly."
             : "interpolated profile angles. Original measurement bearings are unavailable."}
         </p>
         {horizon.sky_view_factor != null && (
@@ -746,7 +768,7 @@ export function HorizonReview({ profile }: { profile: S["SkyScanProfile"] }) {
         )}
         <p>
           {profile.geometry_provenance.source} ·{" "}
-          {profile.geometry_provenance.classification.replaceAll("_", " ")}
+          {provenanceLabel(profile.geometry_provenance)}
         </p>
       </div>
     </div>

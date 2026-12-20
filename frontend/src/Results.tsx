@@ -8,6 +8,7 @@ import {
   Wind,
 } from "lucide-react";
 import { HorizonChart } from "./Geometry";
+import { provenanceLabel } from "./provenance-label";
 import { validation, message, type S } from "./services/api";
 export const date = (v: string) =>
   new Date(v).toLocaleString("en-GB", {
@@ -27,7 +28,7 @@ const formatScore = (score: number | null | undefined) => {
 function Source({ item: i }: { item: S["DataProvenance"] }) {
   return (
     <p>
-      {i.source} · {clean(i.classification)} · retrieved {date(i.retrieved_at)}{" "}
+      {i.source} · {provenanceLabel(i)} · retrieved {date(i.retrieved_at)}{" "}
       {i.dataset_resolution_m != null && " · " + i.dataset_resolution_m + " m"}{" "}
       {i.dataset_age_hours != null && " · " + i.dataset_age_hours + " h old"}{" "}
       {i.details}
@@ -51,10 +52,11 @@ export function Method({ data }: { data?: S["ComparisonResult"] }) {
       <h1 className="screen-title">Scientific insights</h1>
       <h2>How the forecast works</h2>
       <p>
-        Weather models estimate temperature, moisture, wind and rain. The solar
-        model compares the sun’s path with the local horizon to estimate light
-        at each spot. Nearby walls and roofs can be missing. SkyScan adds your
-        own horizon estimates.
+        Warmer, drier air, stronger wind and more received sunlight generally
+        raise the suitability score. Rain lowers it, with a smaller penalty at
+        spots marked as sheltered. The solar model uses the local horizon to
+        estimate when obstructions block direct sun. SkyScan adds your own
+        horizon estimates where local shade data is missing.
       </p>
       <p>
         The ranking compares drying conditions. Observed measurements, model

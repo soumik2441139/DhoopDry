@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { provenanceLabel } from "./provenance-label";
 import { horizonEvidence, message, type S } from "./services/api";
 
 const directions = [
@@ -85,8 +86,8 @@ export function HorizonChart({ evidence }: { evidence: S["HorizonEvidence"] }) {
       </p>
       {provenance && (
         <p>
-          {provenance.source} · {provenance.classification.replaceAll("_", " ")}
-          . {provenance.details}
+          {provenance.source} · {provenanceLabel(provenance)}.{" "}
+          {provenance.details}
         </p>
       )}
       {evidence.profile.sky_view_factor != null && (
