@@ -2,6 +2,8 @@
 
 Base `430b97786aa1673e9754ec039f1b5aad1ee37823`. The 15 references are the `code.html` files within the supplied `stitch_git_integration_setup` archive. The candidate uses the export's Winter Ivory, navy, ice and amber palette, rounded panels, compact header, bottom navigation, dark measurement surfaces and Manrope headings. It reuses the locally bundled Manrope face for the body, and Lucide for controls. The static previews and their sample outputs remain design references.
 
+The repository includes [before](docs/stitch/before-390.png) and [after](docs/stitch/after-390.png) captures at 390 CSS pixels from the staging builds. The full screenshot set and recording are in the implementation handoff.
+
 | Stitch folder | Journey and implemented interface | Code and data | Priority and status | Matching capture |
 | --- | --- | --- | --- | --- |
 | `m01_branded_splash` | Brand and theme control in the app header, immediately ready to use | `MobileShell.tsx`, local theme state | P0 · A · supported as the live shell | `390-welcome.png` |

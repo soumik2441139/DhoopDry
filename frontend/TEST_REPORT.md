@@ -8,6 +8,8 @@ On Windows with Node 22.18.0 and Chromium 161.0.8219.4, `npm run typecheck`, `np
 
 The locally served production candidate used actual staging forecast responses through a test-harness bridge. Delhi at 390 px and Bhubaneswar at 1440 px each returned HTTP 200 and 24 records per spot, with `no_clear_winner`. Both horizon checks returned HTTP 503 `missing_geometry`, showed the fallback, and allowed the comparison to continue. The selected-hour score was visible and neither viewport overflowed horizontally. The redesigned candidate was served locally for these checks.
 
+A separate clean `npm ci --offline` from the unchanged lockfile installed 205 packages. A 72-second recorded Chromium walkthrough submitted four example skyline angles to the existing SkyScan endpoint in local SQLite mode. The candidate sent the returned profile to the live comparison API and got HTTP 200 with 24 hourly records per spot. The recording labels the angles as examples.
+
 Base revision `3c92605d39a94583b0360814bd832df05fe1d78b` on `integration/dhoopdry`. The frontend changes use the existing OpenAPI v1.0.0 request and response types.
 
 ## Reproduce
