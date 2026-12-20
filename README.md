@@ -32,7 +32,7 @@ Households, students in hostels and apartment residents often have limited outdo
 4. Run the analysis and compare recommended spots and hourly drying windows.
 5. Review the weather, sunlight and uncertainty behind the recommendation.
 
-**Demo video:** YouTube link pending; the submission video must be public or unlisted and under three minutes.
+**Demo video:** [Watch DhoopDry — AWS Winter Hacks 2026 on YouTube](https://youtu.be/k-kn-tTUYoE).
 
 ## Source and deployment status
 
