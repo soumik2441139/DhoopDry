@@ -12,7 +12,7 @@ HOURLY = (
     "temperature_2m", "relative_humidity_2m", "dew_point_2m", "wind_speed_10m",
     "wind_direction_10m", "cloud_cover", "precipitation", "precipitation_probability",
     "direct_radiation", "diffuse_radiation", "shortwave_radiation",
-    "direct_normal_irradiance", "sunshine_duration",
+    "direct_normal_irradiance",
 )
 logger = logging.getLogger(__name__)
 
@@ -48,9 +48,10 @@ def parse_forecast(payload: dict, requested: GeoLocation, retrieved: datetime) -
             precipitation_probability_pct=value("precipitation_probability", i),
             direct_radiation_wm2=value("direct_radiation", i), diffuse_radiation_wm2=value("diffuse_radiation", i),
             solar_irradiance_wm2=value("shortwave_radiation", i),
+            direct_normal_irradiance_wm2=value("direct_normal_irradiance", i),
         ))
     provenance = DataProvenance(classification="weather_model", source="Open-Meteo Forecast API", retrieved_at=retrieved,
-                                details=f"models={payload.get('generationtime_ms', 'unspecified')} generation_ms; DNI and sunshine duration requested but absent from v1 public schema")
+                                details="Hourly forecast requested in UTC with horizontal and direct normal irradiance.")
     return WeatherForecast(location=requested, source_timestamp=hours[0].timestamp, retrieved_at=retrieved,
                            hours=hours, radiation_temporal_basis="preceding_hour_average", provenance=provenance,
                            quality_notes=["Radiation is the mean of the preceding hour; meteorological fields are hourly forecast values."])
@@ -63,7 +64,7 @@ class OpenMeteoWeather:
 
     async def forecast(self, location: GeoLocation, hours: int) -> tuple[WeatherForecast, str]:
         started = time.monotonic()
-        key = regional_key("weather-v1", location.latitude, location.longitude, {"hours": hours})
+        key = regional_key("weather-v1-dni", location.latitude, location.longitude, {"hours": hours})
         cached = self.cache.get(key)
         if cached is not None:
             logger.info("weather_cache_hit")

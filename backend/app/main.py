@@ -14,10 +14,14 @@ from pydantic import AwareDatetime, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from app.cache.aws import CacheStorageError, DynamoWeatherCache
+from app.core.advisor import STORAGE_ERRORS
+from app.core.advisor import from_environment as advisor_from_environment
 from app.core.profiles import ProfileStorageError, repository_from_environment
 from app.horizon.engine import MAX_SKYSCAN_GAP, SPARSE_SKYSCAN_MODEL, angle_at, profile, sky_view_factor
 from app.horizon.terrain import TerrainService, TerrainUnavailable
 from app.schemas.generated import (
+    AdvisorRequest,
+    AdvisorResponse,
     AnalysisRequest,
     AnalysisResult,
     ComparisonResult,
@@ -50,6 +54,7 @@ app.state.weather = OpenMeteoWeather(cache=weather_cache)
 app.state.profiles = repository_from_environment()
 app.state.jobs = AnalysisJobs() if os.getenv("QUEUE_URL") else None
 app.state.terrain = TerrainService.from_environment()
+app.state.advisor = advisor_from_environment()
 app.state.last_weather_success = None
 logger = logging.getLogger(__name__)
 
@@ -71,6 +76,8 @@ async def request_limits_and_logging(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Request-ID"] = request_id
     route = getattr(request.scope.get("route"), "path", "unmatched")
+    if route == "/api/v1/advisor" or (route == "/api/v1/compare" and "include_advisor" in request.query_params):
+        response.headers["Cache-Control"] = "no-store"
     logger.info("request_complete method=%s route=%s status=%s duration_ms=%d request_id=%s",
                 request.method, route, response.status_code, round((time.monotonic() - started) * 1000), request_id)
     return response
@@ -83,6 +90,8 @@ def failure(request: Request, code: str, message: str, status: int, retryable: b
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
+    if any("desired_deadline" in error["loc"] for error in exc.errors()):
+        return failure(request, "invalid_horizon_configuration", "The deadline requires a valid timestamp with timezone", 422)
     code = "invalid_coordinates" if any("latitude" in str(e["loc"]) or "longitude" in str(e["loc"]) for e in exc.errors()) else "invalid_horizon_configuration"
     return failure(request, code, "Invalid request parameters", 422)
 
@@ -241,21 +250,76 @@ async def analyze(request: Request, body: AnalysisRequest):
 
 
 @app.post("/api/v1/compare", response_model=ComparisonResult)
-async def compare(request: Request, body: AnalysisRequest):
-    return await run_analysis(request, body, compare_spots=True)
+async def compare(
+    request: Request, body: AnalysisRequest, resolve_geometry: bool = False, include_advisor: bool = False,
+):
+    return await run_analysis(request, body, compare_spots=True, resolve_geometry=resolve_geometry,
+                              include_advisor=include_advisor)
 
 
-async def run_analysis(request: Request, body: AnalysisRequest, *, compare_spots: bool):
+@app.post("/api/v1/advisor", response_model=AdvisorResponse)
+def drying_advisor(request: Request, body: AdvisorRequest):
+    if app.state.advisor is None:
+        return failure(request, "not_implemented", "Drying advice is disabled", 503)
+    try:
+        result = app.state.advisor.explain(body, request.state.request_id)
+    except STORAGE_ERRORS:
+        return failure(request, "infrastructure_failure", "Drying advice is temporarily unavailable", 503, True)
+    if result is None:
+        return failure(request, "unknown_job", "Run a new comparison to refresh the drying advice", 404)
+    return result
+
+
+def resolve_spot_geometry(body: AnalysisRequest) -> set[str]:
+    """Fill only absent profiles, preserving spot-specific and saved measurements."""
+    terrain = app.state.terrain
+    catalog = os.getenv("DHOOPDRY_BUILDING_CATALOG", "")
+    resolved = set()
+    for spot in body.spots:
+        if spot.horizon_profile is not None:
+            continue
+        query = HorizonRequest(location=spot.location or body.location, observer_height_m=spot.observer_height_m,
+                               geometry_source="building", terrain_radius_m=300, azimuth_resolution_deg=10)
+        if catalog:
+            from app.horizon.autoshadow.provider import BuildingsUnavailable
+            from app.horizon.autoshadow.service import configured_service
+
+            try:
+                profile = configured_service(catalog).horizon(query, terrain)
+                if profile.samples:
+                    spot.horizon_profile = profile
+                    resolved.add(spot.spot_id)
+                    continue
+            except (BuildingsUnavailable, ValueError):
+                logger.info("automatic_building_horizon_unavailable")
+        if terrain.factory is not None and spot.terrain_observer_height_above_surface_m is not None:
+            try:
+                spot.horizon_profile = terrain.horizon(query.model_copy(update={
+                    "geometry_source": "terrain",
+                    "observer_height_m": spot.terrain_observer_height_above_surface_m,
+                }))
+                resolved.add(spot.spot_id)
+            except (TerrainUnavailable, ValueError):
+                logger.info("automatic_terrain_horizon_unavailable")
+    return resolved
+
+
+async def run_analysis(
+    request: Request, body: AnalysisRequest, *, compare_spots: bool,
+    resolve_geometry: bool = False, include_advisor: bool = False,
+):
     if not 1 <= len(body.spots) <= 8 or len({s.spot_id for s in body.spots}) != len(body.spots):
         return failure(request, "invalid_horizon_configuration", "One to eight unique spots are required", 422)
     if any(spot.horizon_profile and len(spot.horizon_profile.samples) > 360 for spot in body.spots):
         return failure(request, "invalid_horizon_configuration", "Horizon profile exceeds processing limits", 422)
+    resolved_profiles: set[str] = set()
     for spot in body.spots:
         if spot.horizon_profile is None and spot.horizon_profile_id:
             stored = await run_in_threadpool(app.state.profiles.get, spot.horizon_profile_id)
             if stored is None:
                 return failure(request, "missing_geometry", "Horizon profile reference is unavailable", 404)
             spot.horizon_profile = stored
+            resolved_profiles.add(spot.spot_id)
     if not compare_spots and request.headers.get("prefer", "").strip().lower() == "respond-async" and app.state.jobs:
         try:
             accepted = await run_in_threadpool(app.state.jobs.submit, body, request.headers.get("idempotency-key", ""))
@@ -267,9 +331,14 @@ async def run_analysis(request: Request, body: AnalysisRequest, *, compare_spots
     forecast, cache_status = await app.state.weather.forecast(body.location, body.forecast_hours)
     app.state.last_weather_success = datetime.now(UTC)
     try:
-        return await run_in_threadpool(compute_analysis, body, forecast, cache_status, compare_spots=compare_spots)
+        if resolve_geometry:
+            resolved_profiles.update(await run_in_threadpool(resolve_spot_geometry, body))
+        result = await run_in_threadpool(compute_analysis, body, forecast, cache_status, compare_spots=compare_spots)
     except (ValueError, ValidationError):
         return failure(request, "missing_weather_data", "Insufficient data for a daylight recommendation", 503)
+    if include_advisor and isinstance(result, ComparisonResult) and app.state.advisor:
+        result.advisor_reference = await run_in_threadpool(app.state.advisor.record, result, frozenset(resolved_profiles))
+    return result
 
 
 def compute_analysis(

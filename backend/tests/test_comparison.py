@@ -1,5 +1,4 @@
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -7,7 +6,14 @@ from fastapi.testclient import TestClient
 from app.drying.engine import compare
 from app.horizon.engine import profile
 from app.main import app
-from app.schemas.generated import AnalysisRequest, GeoLocation, ObstructionSample, WeatherForecast, WeatherHour
+from app.schemas.generated import (
+    AnalysisRequest,
+    GeoLocation,
+    ObstructionSample,
+    SolarPosition,
+    WeatherForecast,
+    WeatherHour,
+)
 
 FIRST = datetime(2026, 1, 1, 7, tzinfo=UTC)
 LOCATION = GeoLocation(latitude=20.2961, longitude=85.8245)
@@ -41,7 +47,7 @@ def weather(direct, chances=None, precipitation=None):
 @pytest.fixture(autouse=True)
 def daylight(monkeypatch):
     def positions(location, times):
-        return [SimpleNamespace(azimuth_deg=90 if time.hour < 9 else 270, elevation_deg=30)
+        return [SolarPosition(timestamp=time, azimuth_deg=90 if time.hour < 9 else 270, elevation_deg=30)
                 for time in times]
 
     monkeypatch.setattr("app.drying.engine.positions", positions)
@@ -128,7 +134,8 @@ def test_tied_spots_with_different_best_windows_have_no_shared_window():
 
 def test_hourly_scores_and_components_follow_forecast_and_visibility(monkeypatch):
     def positions(location, times):
-        return [SimpleNamespace(azimuth_deg=180, elevation_deg=-5 if i == 0 else 30) for i, _ in enumerate(times)]
+        return [SolarPosition(timestamp=time, azimuth_deg=180, elevation_deg=-5 if i == 0 else 30)
+                for i, time in enumerate(times)]
 
     monkeypatch.setattr("app.drying.engine.positions", positions)
     request = body()
@@ -142,6 +149,11 @@ def test_hourly_scores_and_components_follow_forecast_and_visibility(monkeypatch
     assert roof.hourly_conditions[1].solar_visibility == "visibility_unknown"
     assert roof.hourly_conditions[1].received_direct_wm2 is None
     assert roof.hourly_conditions[1].open_sky_fallback
+    assert roof.hourly_conditions[1].horizontal_fallback_wm2 == 100
+    assert roof.hourly_conditions[1].estimated_local_horizontal_wm2 is None
+    assert roof.hourly_conditions[0].estimated_local_horizontal_wm2 == 0
+    assert len(roof.solar_trajectory) == len(forecast.hours)
+    assert roof.solar_trajectory[1].azimuth_deg == 180
     assert roof.hourly_conditions[2].relative_hourly_suitability > roof.hourly_conditions[1].relative_hourly_suitability
     assert roof.hourly_conditions[2].solar_position_timestamp == forecast.hours[2].timestamp - timedelta(minutes=30)
     assert shade.hourly_conditions[2].solar_visibility == "obstructed"
@@ -149,6 +161,24 @@ def test_hourly_scores_and_components_follow_forecast_and_visibility(monkeypatch
     assert not shade.hourly_conditions[-1].radiation_data_available
     assert shade.hourly_conditions[-1].relative_hourly_suitability is None
     assert roof.daylight_hours_with_horizon == 0 and shade.daylight_hours_with_horizon == 5
+
+
+def test_east_west_vertical_diagnostic_does_not_change_horizontal_ranking():
+    request = body()
+    clear = profile([ObstructionSample(azimuth_deg=az, elevation_deg=0) for az in (0, 90, 180, 270)])
+    for spot, orientation in zip(request.spots, (90, 270)):
+        spot.horizon_profile = clear
+        spot.orientation_deg = orientation
+    forecast = weather([300] * 6)
+    for hour in forecast.hours:
+        hour.direct_normal_irradiance_wm2 = 600
+        hour.diffuse_radiation_wm2 = 90
+    east, west = compare(request, forecast, "bypass").spots
+    assert east.hourly_conditions[0].estimated_vertical_direct_wm2 == pytest.approx(519.615)
+    assert west.hourly_conditions[0].estimated_vertical_direct_wm2 == 0
+    assert west.hourly_conditions[-1].estimated_vertical_direct_wm2 == pytest.approx(519.615)
+    assert east.relative_opportunity_score == west.relative_opportunity_score
+    assert east.hourly_conditions[0].estimated_local_horizontal_wm2 == 390
 
 
 def test_sparse_skyscan_profile_preserves_raw_measurements_and_missing_arcs():

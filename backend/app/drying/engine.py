@@ -1,7 +1,7 @@
 """Relative opportunity model; no calibrated drying-duration prediction."""
 from datetime import datetime, timedelta
 from itertools import pairwise
-from math import exp
+from math import cos, exp, radians
 
 from app.horizon.engine import AUTOSHADOW_MODEL, profile_angle_at
 from app.schemas.generated import (
@@ -17,13 +17,14 @@ from app.schemas.generated import (
     ModelMetadata,
     Recommendation,
     SolarExposure,
+    SolarPosition,
     SpotComparison,
     UncertaintyMetadata,
     WeatherForecast,
     WeatherHour,
     WindowRain,
 )
-from app.solar.engine import positions
+from app.solar.engine import day_events, positions
 
 MODEL_VERSION = "opportunity-heuristic-2"
 # Reference conditions: 1 kPa VPD, 2 m/s wind, 400 W/m² received, dry.
@@ -101,7 +102,9 @@ def _evaluate(
     provenance: list[DataProvenance] = [forecast.provenance]
     for spot in request.spots:
         location = spot.location or request.location
-        sun = positions(location, [h.timestamp - timedelta(minutes=30) for h in forecast.hours])
+        midpoints = [h.timestamp - HOUR / 2 for h in forecast.hours]
+        solar_positions = positions(location, midpoints + ([as_of] if as_of is not None else []))
+        sun = solar_positions[:len(midpoints)]
         # Directional angles are already measured at the observer. A terrain
         # provider uses height above ground when constructing those angles.
         horizon = spot.horizon_profile
@@ -186,8 +189,10 @@ def _evaluate(
             rankings.append((best, spot.spot_id, {start for start, value in windows.items() if value == best}))
             lower_bounds[spot.spot_id] = max(lower_windows)
         hourly_conditions = [
-            _hourly_conditions(hour, is_day, angle, position.elevation_deg, sky_view, raw)
-            for hour, position, is_day, angle, raw in zip(forecast.hours, sun, daylight, horizon_angles, index_values)
+            _hourly_conditions(hour, is_day, angle, position, sky_view, raw, sample.incoming_radiation_wm2,
+                               spot.orientation_deg)
+            for hour, position, is_day, angle, raw, sample
+            in zip(forecast.hours, sun, daylight, horizon_angles, index_values, exposure)
         ] if not legacy else []
         supported = sum(is_day and angle is not None for is_day, angle in zip(daylight, horizon_angles))
         results.append(ComparisonSpotResult(
@@ -196,6 +201,10 @@ def _evaluate(
             geometry_evidence=_geometry_evidence(horizon, sum(daylight), supported),
             geometry_provenance=horizon.geometry_provenance if horizon else None,
             daylight_hours=sum(daylight), daylight_hours_with_horizon=supported,
+            solar_trajectory=sun if not legacy else None,
+            solar_at_analysis=solar_positions[-1] if as_of is not None and not legacy else None,
+            solar_day_events=day_events(location, [p.timestamp for p in sun]) if not legacy else None,
+            applied_horizon=horizon if not legacy else None,
         ))
     comparison, legacy_recommendation = _select(
         rankings, lower_bounds, forecast, window_hours, request.desired_deadline, unknown_shade, legacy,
@@ -234,22 +243,39 @@ def _geometry_evidence(horizon: HorizonProfile | None, daylight: int, supported:
 
 def _hourly_conditions(
     hour: WeatherHour, daylight: bool, angle: float | None,
-    solar_elevation: float, sky_view: float | None, raw: float | None,
+    position: SolarPosition, sky_view: float | None, raw: float | None,
+    scoring_radiation: float | None, orientation: float | None,
 ) -> HourlyConditions:
     available = hour.direct_radiation_wm2 is not None and hour.diffuse_radiation_wm2 is not None
     if not daylight:
         visibility, direct, diffuse = "night", 0.0, 0.0
     else:
         visibility = ("visibility_unknown" if angle is None else
-                      "direct_visible" if solar_elevation > angle else "obstructed")
+                      "direct_visible" if position.elevation_deg > angle else "obstructed")
         direct = 0.0 if visibility == "obstructed" else hour.direct_radiation_wm2 if angle is not None else None
         diffuse = (hour.diffuse_radiation_wm2 * sky_view
                    if hour.diffuse_radiation_wm2 is not None and sky_view is not None else None)
+    local_total = direct + diffuse if direct is not None and diffuse is not None else None
+    vertical_direct = None
+    if orientation is not None:
+        if visibility in ("night", "obstructed"):
+            vertical_direct = 0.0
+        elif visibility == "direct_visible" and hour.direct_normal_irradiance_wm2 is not None:
+            incidence = cos(radians(position.elevation_deg)) * cos(radians(position.azimuth_deg - orientation))
+            vertical_direct = hour.direct_normal_irradiance_wm2 * max(0.0, incidence)
+    deficit = None
+    if (hour.temperature_c is not None and -80 <= hour.temperature_c <= 70
+            and hour.relative_humidity_pct is not None):
+        deficit = vpd_kpa(hour.temperature_c, hour.relative_humidity_pct)
     return HourlyConditions(
-        timestamp=hour.timestamp, solar_position_timestamp=hour.timestamp - HOUR / 2, solar_visibility=visibility,
+        timestamp=hour.timestamp, solar_position_timestamp=position.timestamp, solar_visibility=visibility,
         horizon_angle_deg=angle if daylight else None, received_direct_wm2=direct, received_diffuse_wm2=diffuse,
         radiation_data_available=available, open_sky_fallback=daylight and available and (angle is None or sky_view is None),
         relative_hourly_suitability=_suitability(raw),
+        estimated_local_horizontal_wm2=local_total,
+        horizontal_fallback_wm2=scoring_radiation if local_total is None else None,
+        estimated_vertical_direct_wm2=vertical_direct,
+        vapour_pressure_deficit_kpa=deficit,
     )
 
 

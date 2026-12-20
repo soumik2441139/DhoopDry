@@ -10,6 +10,7 @@
 **/build/
 **/.cache/
 backend/terrain-assets/
+backend/building-assets/
 *.pyc
 *.pem
 *.key

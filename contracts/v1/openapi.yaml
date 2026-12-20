@@ -703,7 +703,25 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "include_advisor",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "resolve_geometry",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ]
       }
     },
     "/api/v1/horizon/evidence": {
@@ -1046,6 +1064,74 @@
           }
         }
       }
+    },
+    "/api/v1/advisor": {
+      "post": {
+        "operationId": "dryingAdvisor",
+        "description": "Interpret a recent server-generated comparison. The opaque reference is a short-lived bearer capability.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvisorRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Evidence-grounded advice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvisorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuredError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuredError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuredError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructuredError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1353,6 +1439,19 @@
             "items": {
               "type": "string"
             }
+          },
+          "terrain_observer_height_above_surface_m": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional measured offset above the sampled DSM surface for terrain-only analysis. The existing observer_height_m is above ground."
           }
         },
         "required": [
@@ -1471,7 +1570,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Forecast direct horizontal irradiance, preceding-hour mean."
           },
           "diffuse_radiation_wm2": {
             "anyOf": [
@@ -1482,7 +1582,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Forecast diffuse horizontal irradiance, preceding-hour mean."
           },
           "solar_irradiance_wm2": {
             "anyOf": [
@@ -1493,7 +1594,20 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Forecast global horizontal irradiance, preceding-hour mean."
+          },
+          "direct_normal_irradiance_wm2": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Preceding-hour mean on a plane normal to the solar beam."
           }
         },
         "required": [
@@ -1580,6 +1694,12 @@
             "type": "number",
             "minimum": -90,
             "maximum": 90
+          },
+          "zenith_deg": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 180,
+            "description": "Apparent zenith, 90 degrees minus apparent elevation."
           }
         },
         "required": [
@@ -1616,7 +1736,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Legacy horizontal scoring input. May include open-sky substitution where obstruction is unknown."
           },
           "integrated_energy_whm2": {
             "anyOf": [
@@ -2331,6 +2452,53 @@
                 "type": "null"
               }
             ]
+          },
+          "estimated_local_horizontal_wm2": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of known obstruction-adjusted components, or null if either component is unknown."
+          },
+          "horizontal_fallback_wm2": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Horizontal scoring estimate when geometry is incomplete. Uses open sky for unsupported components."
+          },
+          "estimated_vertical_direct_wm2": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Diagnostic vertical-face beam estimate from forecast DNI, orientation and midpoint incidence. Excluded from scoring."
+          },
+          "vapour_pressure_deficit_kpa": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -2411,6 +2579,39 @@
           "daylight_hours_with_horizon": {
             "type": "integer",
             "minimum": 0
+          },
+          "solar_trajectory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SolarPosition"
+            }
+          },
+          "solar_day_events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SolarDayEvents"
+            }
+          },
+          "applied_horizon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HorizonProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "solar_at_analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SolarPosition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Calculated solar position at synchronous comparison time UTC."
           }
         },
         "required": [
@@ -2459,6 +2660,19 @@
               "hit",
               "miss",
               "bypass"
+            ]
+          },
+          "advisor_reference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 32,
+                "maxLength": 32,
+                "pattern": "^[0-9a-f]{32}$"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },
@@ -2593,6 +2807,200 @@
         "required": [
           "profile",
           "rays"
+        ]
+      },
+      "SolarDayEvents": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "solar_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Date using a longitude-derived mean solar offset."
+          },
+          "sunrise": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "ISO 8601 with explicit timezone"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "solar_noon": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "ISO 8601 with explicit timezone"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sunset": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "ISO 8601 with explicit timezone"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "solar_date",
+          "sunrise",
+          "solar_noon",
+          "sunset"
+        ]
+      },
+      "AdvisorRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "analysis_reference": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 32,
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "question": {
+            "type": "string",
+            "maxLength": 280
+          },
+          "fabric": {
+            "type": "string",
+            "enum": [
+              "cotton",
+              "denim",
+              "towels",
+              "wool",
+              "synthetic",
+              "mixed"
+            ]
+          },
+          "load": {
+            "type": "string",
+            "enum": [
+              "light",
+              "heavy"
+            ]
+          },
+          "topic": {
+            "type": "string",
+            "enum": [
+              "overview",
+              "comparison",
+              "sunlight",
+              "reliability",
+              "rain",
+              "laundry",
+              "timing"
+            ]
+          }
+        },
+        "required": [
+          "analysis_reference"
+        ]
+      },
+      "AdvisorReason": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "evidence_id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "evidence_id",
+          "text"
+        ]
+      },
+      "AdvisorResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "summary": {
+            "type": "string"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/SpotComparison"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdvisorReason"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "uncertainty": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "suggested_topics": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "overview",
+                "comparison",
+                "sunlight",
+                "reliability",
+                "rain",
+                "laundry",
+                "timing"
+              ]
+            }
+          },
+          "generation_source": {
+            "type": "string",
+            "enum": [
+              "bedrock",
+              "deterministic_fallback"
+            ]
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "summary",
+          "comparison",
+          "reasons",
+          "warnings",
+          "uncertainty",
+          "actions",
+          "suggested_topics",
+          "generation_source",
+          "model_id"
         ]
       }
     }

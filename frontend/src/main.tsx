@@ -34,6 +34,8 @@ import "@fontsource-variable/manrope";
 import "./style.css";
 import "./mobile.css";
 import { demo, plan, message, type S, type Point } from "./services/api";
+import { locateCurrent, type LocationFix } from "./services/location";
+import { playFeedback } from "./services/feedback";
 const spots = [
   { id: "roof", name: "Rooftop", type: "rooftop", icon: House },
   { id: "balcony", name: "Balcony", type: "balcony", icon: Building2 },
@@ -75,7 +77,7 @@ function App() {
     Record<string, S["HorizonEvidence"] | undefined>
   >({});
   const [invalidated, setInvalidated] = useState<Record<string, boolean>>({});
-  const [positionAccuracy, setPositionAccuracy] = useState<number>();
+  const [positionFix, setPositionFix] = useState<LocationFix>();
   const active = useRef<AbortController | null>(null);
   const location: Point = {
     latitude: Number(coords[0]),
@@ -100,7 +102,7 @@ function App() {
     aim("");
     citySet(name);
     setCoords(p);
-    setPositionAccuracy(undefined);
+    setPositionFix(undefined);
   }
   function invalidateSpot(id: string) {
     if (evidence[id] || profiles[id])
@@ -112,32 +114,31 @@ function App() {
       ),
     );
   }
-  function locate() {
+  async function locate() {
     reset();
-    if (!navigator.geolocation)
-      return fail("Location unavailable. Choose a city or enter coordinates.");
     const c = (active.current = new AbortController());
     status("Locating…");
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        if (!c.signal.aborted) {
-          move(
-            "",
-            [p.coords.latitude, p.coords.longitude].map((n) => n.toFixed(6)),
-          );
-          if (Number.isFinite(p.coords.accuracy))
-            setPositionAccuracy(p.coords.accuracy);
-        }
-      },
-      () => {
-        if (!c.signal.aborted) {
-          status("");
-          fail("Location unavailable. Choose a city or enter coordinates.");
-        }
-      },
-      { timeout: 10000 },
-    );
+    try {
+      const fix = await locateCurrent();
+      if (c.signal.aborted) return;
+      move("", [fix.latitude, fix.longitude].map((n) => n.toFixed(6)));
+      setPositionFix(fix);
+      playFeedback("gps");
+    } catch (error) {
+      if (!c.signal.aborted) {
+        status("");
+        fail(message(error));
+      }
+    }
   }
+  useEffect(() => {
+    const tap = (event: MouseEvent) => {
+      if (event.isTrusted && event.target instanceof Element &&
+          event.target.closest("button:not(:disabled), a[href]")) playFeedback("tap");
+    };
+    document.addEventListener("click", tap);
+    return () => document.removeEventListener("click", tap);
+  }, []);
   useEffect(() => {
     if (busy !== "Checking sunlight and weather…") return;
     const timer = window.setTimeout(
@@ -182,7 +183,10 @@ function App() {
             overhead_obstruction: sheltered[s.id] ? "rain shelter" : undefined,
             horizon_profile: evidence[s.id]?.profile.samples.length
               ? evidence[s.id]?.profile
-              : profiles[s.id]?.horizon,
+              : undefined,
+            horizon_profile_id: evidence[s.id]?.profile.samples.length
+              ? undefined
+              : profiles[s.id]?.profile_id,
             geometry_assumptions: [
               "Height above ground from planner settings",
               evidence[s.id]?.profile.samples.length
@@ -199,6 +203,7 @@ function App() {
         throw Error("Incomplete forecast. Try again.");
       if (!c.signal.aborted) {
         show(data);
+        playFeedback("analysis");
         go("recommendation");
       }
     } catch (e) {
@@ -383,11 +388,11 @@ function App() {
                   ) : (
                     <p>Map not available in this build. Choose a city or select Coordinates for a precise location.</p>
                   )}
-                  {positionAccuracy != null && positionAccuracy > 100 && (
+                  {positionFix && Number.isFinite(positionFix.accuracyMeters) && (
                     <p>
-                      Your device estimates accuracy within{" "}
-                      {Math.round(positionAccuracy)} m. {mapAvailable ? "Confirm the pin or enter coordinates" : "Enter coordinates"}
-                      {" "}for a more precise location.
+                      {positionFix.source === "android-approximate-permission" ? "Approximate device location" : "Device location"}
+                      {" · estimated accuracy "}{Math.round(positionFix.accuracyMeters)} m.
+                      {positionFix.accuracyMeters > 100 && " Adjust the pin or enter coordinates to refine the location."}
                     </p>
                   )}
                   {mapAvailable && mapped && (

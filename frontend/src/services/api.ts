@@ -106,11 +106,19 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function plan(
   body: S["AnalysisRequest"],
   signal: AbortSignal,
+  options?: { advisor?: boolean },
 ): Promise<S["ComparisonResult"]> {
   if (import.meta.env.DEV && demo)
     return (await import("../../../fixtures/comparison_success.json"))
       .data as S["ComparisonResult"];
-  return (await request("compare", signal, body)).data;
+  const path = "compare?resolve_geometry=true" + (options?.advisor ? "&include_advisor=true" : "");
+  return (await request(path, signal, body)).data;
+}
+export async function requestAdvisor(
+  body: S["AdvisorRequest"],
+  signal: AbortSignal,
+): Promise<S["AdvisorResponse"]> {
+  return (await request("advisor", signal, body)).data;
 }
 export async function validation(
   signal: AbortSignal,
