@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 165" aria-label="Architectural cross-section showing sunlight reaching rooftop while neighbour blocks courtyard">
+          <rect width="340" height="165" rx="8" fill="#13232E"></rect>
+          <!-- Sun & Parallel Solar Rays -->
+          <circle cx="295" cy="28" r="13" fill="#F4B942"></circle>
+          <line x1="282" y1="36" x2="72" y2="110" stroke="#F4B942" stroke-width="1.5" stroke-dasharray="4 3"></line>
+          <line x1="285" y1="42" x2="155" y2="122" stroke="#F4B942" stroke-width="1.5" stroke-dasharray="4 3"></line>
+          <!-- Home Building -->
+          <rect x="45" y="65" width="85" height="90" fill="#2B3E4D" stroke="#667989" stroke-width="1.5"></rect>
+          <!-- Sunlit Rooftop -->
+          <rect x="45" y="59" width="85" height="6" fill="#F4B942"></rect>
+          <text x="87" y="50" text-anchor="middle" fill="#F4B942" font-family="Inter, sans-serif" font-size="10" font-weight="600">Rooftop</text>
+          <!-- East Balcony -->
+          <rect x="130" y="96" width="22" height="14" fill="#F4B942" fill-opacity="0.7" stroke="#F6F4ED" stroke-width="1"></rect>
+          <text x="166" y="106" fill="#F6F4ED" font-family="Inter, sans-serif" font-size="9">Balcony</text>
+          <!-- Neighbouring Block Casting Shade on Courtyard -->
+          <rect x="225" y="72" width="55" height="83" fill="#203240" stroke="#4E616F" stroke-width="1.5"></rect>
+          <polygon points="225,72 130,155 225,155" fill="#091D2A" opacity="0.75"></polygon>
+          <text x="178" y="147" text-anchor="middle" fill="#B5C9DA" font-family="Inter, sans-serif" font-size="9">Courtyard (Shaded)</text>
+        </svg>

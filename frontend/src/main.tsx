@@ -165,8 +165,13 @@ function App() {
   }
   useEffect(() => {
     const tap = (event: MouseEvent) => {
-      if (event.isTrusted && event.target instanceof Element &&
-          event.target.closest("button:not(:disabled), a[href]")) playFeedback("tap");
+      if (!event.isTrusted) return;
+      const control = event.composedPath().find((element) =>
+        (element instanceof HTMLButtonElement && !element.disabled) ||
+        (element instanceof HTMLAnchorElement && element.hasAttribute("href")) ||
+        (element instanceof HTMLInputElement && element.type === "checkbox" && !element.disabled),
+      );
+      if (control) playFeedback(control instanceof HTMLInputElement ? "toggle" : "tap");
     };
     document.addEventListener("click", tap);
     return () => document.removeEventListener("click", tap);
@@ -252,7 +257,10 @@ function App() {
         go("recommendation");
       }
     } catch (e) {
-      if (!c.signal.aborted) fail(message(e));
+      if (!c.signal.aborted) {
+        playFeedback("error");
+        fail(message(e));
+      }
     } finally {
       if (!c.signal.aborted) status("");
     }
@@ -682,6 +690,7 @@ function App() {
                           .map((s) => [s.name, pins[s.id]]),
                       )}
                       onPick={(p) => {
+                        playFeedback("pin");
                         if (!target)
                           move("", [String(p.latitude), String(p.longitude)]);
                         else {
