@@ -28,3 +28,5 @@ Statuses: Pending, In progress, Implemented, Tested, Blocked, Deployed. Evidence
 
 December 20 checks are listed in [Pending validation](docs/PENDING_VALIDATION.md).
 
+The [Android demo handoff](docs/ANDROID_DEMO.md) covers the native package, device checks and submission sequence. The Android feature branch starts at `430b977` and includes Sagnik's merged per-spot evidence and SkyScan review. The comparison correctness changes in PR #11 are independently reviewable backend work.
+
