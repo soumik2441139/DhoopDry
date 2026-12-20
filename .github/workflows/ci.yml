@@ -41,8 +41,12 @@ jobs:
       - run: cd infrastructure && npm ci && npm run typecheck && npm run synth > /dev/null
   android:
     runs-on: ubuntu-24.04
+    env:
+      VITE_BUILD_REF: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.VITE_BUILD_REF }}
       - uses: actions/setup-node@v4
         with: {node-version: '22', cache: npm, cache-dependency-path: frontend/package-lock.json}
       - uses: actions/setup-java@v5
@@ -51,6 +55,40 @@ jobs:
         working-directory: frontend
       - run: ./gradlew --no-daemon assembleDebug
         working-directory: frontend/android
+      - name: Verify packaged frontend and build identifier
+        working-directory: frontend
+        run: |
+          python - <<'PY'
+          from os import environ
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          dist = Path("dist")
+          apk = Path("android/app/build/outputs/apk/debug/app-debug.apk")
+          files = [file for file in dist.rglob("*") if file.is_file()]
+          assert files, "No production frontend files found"
+          with ZipFile(apk) as archive:
+              for file in files:
+                  entry = f"assets/public/{file.relative_to(dist).as_posix()}"
+                  assert archive.read(entry) == file.read_bytes(), f"APK differs from dist: {entry}"
+              revision = environ["VITE_BUILD_REF"].encode()
+              assert any(
+                  revision in archive.read(entry)
+                  for entry in archive.namelist()
+                  if entry.startswith("assets/public/assets/") and entry.endswith(".js")
+              ), "APK is missing the build identifier"
+          print(f"Verified {len(files)} packaged frontend files for {revision.decode()}")
+          PY
+      - name: Write APK checksum
+        working-directory: frontend/android/app/build/outputs/apk/debug
+        run: sha256sum app-debug.apk > app-debug.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dhoopdry-debug-${{ env.VITE_BUILD_REF }}
+          path: |
+            frontend/android/app/build/outputs/apk/debug/app-debug.apk
+            frontend/android/app/build/outputs/apk/debug/app-debug.apk.sha256
+          if-no-files-found: error
 
 
 
