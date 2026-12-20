@@ -129,7 +129,7 @@ function App() {
             geometry_assumptions: [
               "Height above ground from planner settings",
               profiles[s.id]
-                ? "Manual SkyScan horizon"
+                ? "User-reviewed SkyScan horizon"
                 : "No manual horizon supplied",
             ],
           })),
