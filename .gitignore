@@ -31,3 +31,19 @@ cdk.out/
 .dhoopdry/
 backend/*.egg-info/
 *.tsbuildinfo
+
+# Local build and test artifacts
+*.apk
+*.aab
+*.log
+**/playwright-report/
+**/test-results/
+**/.gradle/
+**/local.properties
+*.jks
+*.keystore
+*.p12
+*.sqlite
+*.sqlite3
+.coverage
+htmlcov/
