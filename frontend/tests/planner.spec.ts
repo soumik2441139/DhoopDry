@@ -110,11 +110,29 @@ test("AutoShadow errors leave planning usable and height changes clear evidence"
   await expect(action(page)).toBeEnabled();
   await check.click();
   await expect(page.getByText(/1 of 4 directions supported/)).toBeVisible();
+  await expect(page.getByText("Partial directional evidence")).toHaveAttribute("data-coverage", "partial");
   await page.getByText(/Spot heights above ground/).click();
   await page.getByRole("spinbutton", { name: "Rooftop" }).fill("14");
   await expect(page.getByText(/1 of 4 directions supported/)).toHaveCount(0);
   await action(page).click();
   await expect(page.getByText("Compare spots")).toBeVisible();
+});
+
+test("unchecked and unsupported shade use the same neutral status", async ({ page }) => {
+  const evidence = partialHorizon();
+  evidence.profile.samples = [];
+  await page.route("**/horizon/evidence", (route) => route.fulfill({ json: {
+    profile: evidence.profile,
+    rays: evidence.rays.map((ray) => ({ ...ray, elevation_deg: null, building_deg: null, used_sources: [] })),
+  } }));
+  await page.getByText(/AutoShadow · Check/).click();
+  const rooftop = page.getByRole("region", { name: "Rooftop shade evidence" });
+  const neutral = await rooftop.getByText("Surroundings have not been checked.").evaluate((node) => getComputedStyle(node).color);
+  await rooftop.getByRole("button", { name: "Check automatic shade for Rooftop" }).click();
+  const unavailable = rooftop.getByText("No supported directions");
+  await expect(unavailable).toHaveAttribute("data-coverage", "none");
+  await expect(unavailable).toHaveCSS("color", neutral);
+  await expect(action(page)).toBeEnabled();
 });
 
 test("a late AutoShadow response cannot apply after a city change", async ({ page }) => {
@@ -438,7 +456,7 @@ test("map or accessible fallback", async ({ page }) => {
   await page.getByText("Choose on map").click();
   await expect(
     page
-      .locator(".maplibregl-canvas")
+      .getByRole("group", { name: "Drying spot map" }).locator(".maplibregl-canvas")
       .or(page.getByText(/Map unavailable/))
       .first(),
   ).toBeVisible({ timeout: 15000 });

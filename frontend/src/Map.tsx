@@ -191,6 +191,7 @@ export default function SpotMap({
         <div
           ref={container}
           className="maplibre-frame"
+          role="group"
           aria-label="Drying spot map"
         />
       ) : (

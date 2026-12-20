@@ -338,6 +338,7 @@ export function Results({
             )}
             <div
               className="chart"
+              role="group"
               aria-label="Received radiation by forecast hour"
             >
               {times.map((t, i) => {

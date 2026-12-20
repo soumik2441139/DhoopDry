@@ -275,7 +275,7 @@ function App() {
         {!method && !viewingForecast && (
           <>
             <section className="hero welcome-card" id="welcome">
-              <div>
+              <div className="welcome-content">
                 <small>Winter laundry planner</small>
                 <h1 tabIndex={-1}>
                   Same weather.
@@ -291,6 +291,7 @@ function App() {
                   <ArrowRight size={18} aria-hidden="true" />
                 </a>
               </div>
+              <div className="welcome-illustration" aria-hidden="true" />
             </section>
             <form
               className="planner"
