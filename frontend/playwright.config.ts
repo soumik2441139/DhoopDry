@@ -19,7 +19,7 @@ export default defineConfig({
         ]
       : []),
     {
-      command: `node node_modules/vite/bin/vite.js --host 127.0.0.1 --port ${port} --strictPort`,
+      command: `node node_modules/vite/bin/vite.js --mode test --host 127.0.0.1 --port ${port} --strictPort`,
       url: baseURL,
       env: {
         VITE_DEV_FIXTURE_MODE: "false",
