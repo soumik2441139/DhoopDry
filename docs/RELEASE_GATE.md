@@ -10,6 +10,10 @@ The public staging browser passed Delhi and Bhubaneswar analysis, SkyScan refere
 
 Before final release, complete the [CDK role migration](security/CDK_REMEDIATION_PLAN.md) under explicit approval. Record the stack's new RoleARN, approved change set, unchanged stateful resource IDs and image digest, tested recovery access, and live staging smoke results. Retire legacy privileges only after confirming other bootstrap consumers and recovery coverage. Simulations satisfy preparation evidence. They do not satisfy the live migration gate.
 
+## Science candidate gate
+
+The documented [local rehearsal](handoff/AUTOSHADOW_BACKEND_HANDOFF.md#local-science-rehearsal) uses real forecasts, real DSM tiles and real footprint extracts. Quantitative building-shadow acceptance still needs independently referenced observer and building elevations and measured site evidence. Staging reported healthy on December 20 with the legacy API surface. The candidate planner requires the new comparison endpoint, so verify an approved backend release before publishing the matching planner build. Any AutoShadow catalog packaged into a release needs separate data and runtime review. The existing least-privilege approval package remains the release path for IAM and stack changes.
+
 ## Submission checklist
 
 Use the [Winter Hacks submission package](HACKATHON_SUBMISSION.md) for the organizer requirements, write-up and demo outline. A hackathon submission demonstrating the current public planner and a separate local terrain run does not imply production approval for the terrain image.

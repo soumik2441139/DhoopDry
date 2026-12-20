@@ -22,6 +22,8 @@ The score compares suitability on a fixed heuristic scale. It does not predict h
 
 ## Before submitting
 
+Keep the hosted demonstration and local science rehearsal clearly identified. The hosted planner can show real forecast weather and an actual user-entered SkyScan. For the local segment, the [rehearsal commands and measured run](handoff/AUTOSHADOW_BACKEND_HANDOFF.md#local-science-rehearsal) show how two controlled Copernicus surface offsets produce different hourly suitability while the overall comparison stays tied. Use the dataset credits for the real Overture footprints and Copernicus tiles. A field demo claiming automatic building-shadow agreement needs measured roof heights, compatible observer and base elevations, and observed sunlight at the demonstration spots.
+
 - [ ] Confirm the public source link points at the reviewed `integration/dhoopdry` revision while `main` is held. Open the repository and revision while signed out.
 - [ ] Confirm team check-in and AWS Builder Center student verification status.
 - [ ] Record the demo with the [Copernicus attribution notice](../fixtures/COPERNICUS_NOTICE.txt), upload it to YouTube, and verify the public or unlisted URL while signed out.
