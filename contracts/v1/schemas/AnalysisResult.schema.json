@@ -1089,6 +1089,171 @@
         "warnings",
         "geometry_provenance"
       ]
+    },
+    "WindowRain": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "peak_hourly_rain_chance_pct": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chance_coverage": {
+          "type": "string",
+          "enum": [
+            "complete",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "rain_possible": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "peak_hourly_rain_chance_pct",
+        "chance_coverage",
+        "rain_possible"
+      ]
+    },
+    "DryingWindow": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 with explicit timezone"
+        },
+        "end": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 with explicit timezone"
+        },
+        "rain": {
+          "$ref": "#/$defs/WindowRain"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "rain"
+      ]
+    },
+    "SpotComparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "clear_winner",
+            "no_clear_winner",
+            "no_suitable_window"
+          ]
+        },
+        "winner_spot_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DryingWindow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shade_unknown": {
+          "type": "boolean"
+        },
+        "desired_deadline": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "description": "ISO 8601 with explicit timezone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "explanation": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "winner_spot_id",
+        "window",
+        "shade_unknown",
+        "desired_deadline",
+        "explanation"
+      ]
+    },
+    "ComparisonResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "comparison": {
+          "$ref": "#/$defs/SpotComparison"
+        },
+        "spots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DryingSpotResult"
+          }
+        },
+        "weather": {
+          "$ref": "#/$defs/WeatherForecast"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DataProvenance"
+          }
+        },
+        "model": {
+          "$ref": "#/$defs/ModelMetadata"
+        },
+        "uncertainty": {
+          "$ref": "#/$defs/UncertaintyMetadata"
+        },
+        "cache_status": {
+          "type": "string",
+          "enum": [
+            "hit",
+            "miss",
+            "bypass"
+          ]
+        }
+      },
+      "required": [
+        "comparison",
+        "spots",
+        "weather",
+        "provenance",
+        "model",
+        "uncertainty",
+        "cache_status"
+      ]
     }
   },
   "$ref": "#/$defs/AnalysisResult"

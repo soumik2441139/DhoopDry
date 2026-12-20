@@ -100,6 +100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["compareSpots"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -354,6 +370,44 @@ export interface components {
             horizon: components["schemas"]["HorizonProfile"];
             warnings: string[];
             geometry_provenance: components["schemas"]["DataProvenance"];
+        };
+        WindowRain: {
+            peak_hourly_rain_chance_pct: number | null;
+            /** @enum {string} */
+            chance_coverage: "complete" | "partial" | "unavailable";
+            rain_possible: boolean;
+        };
+        DryingWindow: {
+            /**
+             * Format: date-time
+             * @description ISO 8601 with explicit timezone
+             */
+            start: string;
+            /**
+             * Format: date-time
+             * @description ISO 8601 with explicit timezone
+             */
+            end: string;
+            rain: components["schemas"]["WindowRain"];
+        };
+        SpotComparison: {
+            /** @enum {string} */
+            status: "clear_winner" | "no_clear_winner" | "no_suitable_window";
+            winner_spot_id: string | null;
+            window: components["schemas"]["DryingWindow"] | null;
+            shade_unknown: boolean;
+            desired_deadline: string | null;
+            explanation: string;
+        };
+        ComparisonResult: {
+            comparison: components["schemas"]["SpotComparison"];
+            spots: components["schemas"]["DryingSpotResult"][];
+            weather: components["schemas"]["WeatherForecast"];
+            provenance: components["schemas"]["DataProvenance"][];
+            model: components["schemas"]["ModelMetadata"];
+            uncertainty: components["schemas"]["UncertaintyMetadata"];
+            /** @enum {string} */
+            cache_status: "hit" | "miss" | "bypass";
         };
     };
     responses: never;
@@ -775,6 +829,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobAccepted"];
+                };
+            };
+            /** @description Error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredError"];
+                };
+            };
+            /** @description Error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredError"];
+                };
+            };
+            /** @description Error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredError"];
+                };
+            };
+            /** @description Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredError"];
+                };
+            };
+            /** @description Error */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredError"];
+                };
+            };
+            /** @description Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredError"];
+                };
+            };
+            /** @description Error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredError"];
+                };
+            };
+            /** @description Error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredError"];
+                };
+            };
+            /** @description Error */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredError"];
+                };
+            };
+        };
+    };
+    compareSpots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalysisRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComparisonResult"];
                 };
             };
             /** @description Error */

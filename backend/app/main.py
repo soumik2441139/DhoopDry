@@ -19,6 +19,7 @@ from app.horizon.terrain import TerrainService, TerrainUnavailable
 from app.schemas.generated import (
     AnalysisRequest,
     AnalysisResult,
+    ComparisonResult,
     GeoLocation,
     HorizonProfile,
     HorizonRequest,
@@ -199,6 +200,15 @@ def skyscan(request: Request, body: SkyScanRequest):
 
 @app.post("/api/v1/analyze", response_model=AnalysisResult)
 async def analyze(request: Request, body: AnalysisRequest):
+    return await run_analysis(request, body, compare_spots=False)
+
+
+@app.post("/api/v1/compare", response_model=ComparisonResult)
+async def compare(request: Request, body: AnalysisRequest):
+    return await run_analysis(request, body, compare_spots=True)
+
+
+async def run_analysis(request: Request, body: AnalysisRequest, *, compare_spots: bool):
     if not 1 <= len(body.spots) <= 8 or len({s.spot_id for s in body.spots}) != len(body.spots):
         return failure(request, "invalid_horizon_configuration", "One to eight unique spots are required", 422)
     if any(spot.horizon_profile and len(spot.horizon_profile.samples) > 360 for spot in body.spots):
@@ -209,7 +219,7 @@ async def analyze(request: Request, body: AnalysisRequest):
             if stored is None:
                 return failure(request, "missing_geometry", "Horizon profile reference is unavailable", 404)
             spot.horizon_profile = stored
-    if request.headers.get("prefer", "").strip().lower() == "respond-async" and app.state.jobs:
+    if not compare_spots and request.headers.get("prefer", "").strip().lower() == "respond-async" and app.state.jobs:
         try:
             accepted = await run_in_threadpool(app.state.jobs.submit, body, request.headers.get("idempotency-key", ""))
         except ValueError:
@@ -220,16 +230,19 @@ async def analyze(request: Request, body: AnalysisRequest):
     forecast, cache_status = await app.state.weather.forecast(body.location, body.forecast_hours)
     app.state.last_weather_success = datetime.now(UTC)
     try:
-        return await run_in_threadpool(compute_analysis, body, forecast, cache_status)
+        return await run_in_threadpool(compute_analysis, body, forecast, cache_status, compare_spots=compare_spots)
     except (ValueError, ValidationError):
         return failure(request, "missing_weather_data", "Insufficient data for a daylight recommendation", 503)
 
 
-def compute_analysis(body: AnalysisRequest, forecast: WeatherForecast, cache_status: str) -> AnalysisResult:
+def compute_analysis(
+    body: AnalysisRequest, forecast: WeatherForecast, cache_status: str, *, compare_spots: bool = False,
+) -> AnalysisResult | ComparisonResult:
     # Keep pvlib and its numerical dependencies off the health and weather startup path.
     from app.drying.engine import analyze as analyze_spots
+    from app.drying.engine import compare as compare_spot_windows
 
-    return analyze_spots(body, forecast, cache_status)
+    return (compare_spot_windows if compare_spots else analyze_spots)(body, forecast, cache_status)
 
 
 @app.get("/api/v1/jobs/{job_id}")

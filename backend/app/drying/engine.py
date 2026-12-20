@@ -1,24 +1,30 @@
 """Relative opportunity model; no calibrated drying-duration prediction."""
-from datetime import timedelta
+from datetime import datetime, timedelta
+from itertools import pairwise
 from math import exp
 
 from app.horizon.engine import AUTOSHADOW_MODEL, profile_angle_at
 from app.schemas.generated import (
     AnalysisRequest,
     AnalysisResult,
+    ComparisonResult,
     DataProvenance,
     DryingSpotResult,
+    DryingWindow,
     ModelMetadata,
     Recommendation,
     SolarExposure,
+    SpotComparison,
     UncertaintyMetadata,
     WeatherForecast,
+    WindowRain,
 )
 from app.solar.engine import positions
 
 MODEL_VERSION = "opportunity-heuristic-2"
 # Reference conditions: 1 kPa VPD, 2 m/s wind, 400 W/m² received, dry.
 REFERENCE_INDEX = 4.0
+HOUR = timedelta(hours=1)
 
 
 def vpd_kpa(temperature_c: float, humidity_pct: float) -> float:
@@ -42,6 +48,24 @@ def adjusted_radiation(direct_horizontal: float | None, diffuse: float | None,
 
 
 def analyze(request: AnalysisRequest, forecast: WeatherForecast, cache_status: str) -> AnalysisResult:
+    """Preserve the original response shape for existing synchronous and queued clients."""
+    result, legacy_recommendation = _evaluate(request, forecast, cache_status, legacy=True)
+    if legacy_recommendation is None:
+        raise ValueError("No supported daylight weather window")
+    return AnalysisResult(
+        recommendation=legacy_recommendation, spots=result.spots, weather=result.weather,
+        provenance=result.provenance, model=result.model, uncertainty=result.uncertainty,
+        cache_status=result.cache_status,
+    )
+
+
+def compare(request: AnalysisRequest, forecast: WeatherForecast, cache_status: str) -> ComparisonResult:
+    return _evaluate(request, forecast, cache_status)[0]
+
+
+def _evaluate(
+    request: AnalysisRequest, forecast: WeatherForecast, cache_status: str, *, legacy: bool = False,
+) -> tuple[ComparisonResult, Recommendation | None]:
     if not request.spots:
         raise ValueError("At least one drying spot is required")
     if len({spot.spot_id for spot in request.spots}) != len(request.spots):
@@ -51,6 +75,15 @@ def analyze(request: AnalysisRequest, forecast: WeatherForecast, cache_status: s
     results = []
     rankings = []
     missing = []
+    unknown_shade = set()
+    window_hours = min(3, len(forecast.hours) if legacy and request.desired_deadline is None else request.forecast_hours)
+    eligible = [
+        start for start in range(len(forecast.hours) - window_hours + 1)
+        if (request.desired_deadline is None
+            or forecast.hours[start + window_hours - 1].timestamp <= request.desired_deadline)
+        and all(right.timestamp - left.timestamp == HOUR
+                for left, right in pairwise(forecast.hours[start:start + window_hours]))
+    ]
     provenance: list[DataProvenance] = [forecast.provenance]
     for spot in request.spots:
         location = spot.location or request.location
@@ -62,9 +95,10 @@ def analyze(request: AnalysisRequest, forecast: WeatherForecast, cache_status: s
             horizon = None
         if horizon is None:
             missing.append(f"{spot.spot_id}: horizon geometry")
+            unknown_shade.add(spot.spot_id)
         else:
             provenance.append(horizon.geometry_provenance)
-            missing.extend(f"{spot.spot_id}: {item}" for item in horizon.missing_data)
+            missing.extend(f"{spot.spot_id}: {item}" for item in (horizon.missing_data or []))
             if horizon.sky_view_factor is None:
                 missing.append(f"{spot.spot_id}: diffuse sky obstruction")
         exposure = []
@@ -74,6 +108,7 @@ def analyze(request: AnalysisRequest, forecast: WeatherForecast, cache_status: s
             horizon_angle = profile_angle_at(horizon, position.azimuth_deg) if horizon else None
             if horizon and horizon.model_version == AUTOSHADOW_MODEL and horizon_angle is None and position.elevation_deg > 0:
                 missing.append(f"{spot.spot_id}: unsupported AutoShadow solar direction")
+                unknown_shade.add(spot.spot_id)
             sunlit, radiation = adjusted_radiation(hour.direct_radiation_wm2, hour.diffuse_radiation_wm2,
                                                    position.elevation_deg, horizon_angle,
                                                    horizon.sky_view_factor if horizon else None)
@@ -103,40 +138,77 @@ def analyze(request: AnalysisRequest, forecast: WeatherForecast, cache_status: s
             else:
                 rain_factor = (1 - (rain_probability or 0) / 100) * (0.1 if rain is not None and rain > 0 else 1.0)
             index_values.append(vapour_deficit * wind_factor * solar_factor * rain_factor)
-        windows = []
-        window_hours = min(3, len(index_values))
-        for start in range(len(index_values) - window_hours + 1):
+        windows = {}
+        for start in eligible:
             stop = start + window_hours
             block = index_values[start:stop]
             if not any(daylight[start:stop]) or any(value is None for value in block):
                 continue
-            if forecast.hours[stop - 1].timestamp - forecast.hours[start].timestamp != timedelta(hours=window_hours - 1):
-                continue
-            windows.append((sum(block) / window_hours, start, window_hours))
-        best = max(windows, key=lambda window: window[0], default=None)
-        rankings.append((best[0] if best else None, spot.spot_id, best))
-        score = None if best is None else best[0] / (best[0] + REFERENCE_INDEX)
+            windows[start] = sum(block) / window_hours
+        best = max(windows.values(), default=None)
+        if best is not None:
+            rankings.append((best, spot.spot_id, {start for start, value in windows.items() if value == best}))
+        score = None if best is None else best / (best + REFERENCE_INDEX)
         results.append(DryingSpotResult(spot_id=spot.spot_id, relative_opportunity_score=score,
                                         hourly_exposure=exposure, geometry_assumptions=spot.geometry_assumptions))
-    available = [item for item in rankings if item[0] is not None]
-    if not available:
-        raise ValueError("No supported daylight weather window")
-    winner = max(available, key=lambda item: item[0])
-    maximum, winner_id, best = winner
-    assert best is not None
-    start = forecast.hours[best[1]].timestamp - timedelta(hours=1)
-    end = forecast.hours[min(best[1] + best[2] - 1, len(forecast.hours) - 1)].timestamp
-    close = len(available) > 1 and sorted((item[0] for item in available), reverse=True)[1] >= maximum * 0.95
-    explanation = ("Available evidence does not clearly distinguish the leading spots. " if close else
-                   "This spot has the highest estimated opportunity for the forecast window. ")
-    explanation += "Warmer, drier air, wind and received solar radiation raise the estimate. Rain reduces it."
-    if any(item.endswith(": horizon geometry") for item in missing):
-        explanation += " Spots without a horizon use an open-sky estimate and may receive less sunlight."
-    if any(item.endswith(": unsupported AutoShadow solar direction") for item in missing):
-        explanation += " Unsupported AutoShadow directions have unknown sunlight status and use an open-sky radiation estimate."
-    return AnalysisResult(recommendation=Recommendation(spot_id=winner_id, window_start=start, window_end=end,
-                                                        explanation=explanation), spots=results, weather=forecast,
-                          provenance=provenance, model=ModelMetadata(model_version=MODEL_VERSION, validation_status="unvalidated"),
-                          uncertainty=UncertaintyMetadata(explanation="The score estimates suitability on a fixed scale. Geometry and missing weather limit confidence. Drying time and fabric moisture loss have not been calibrated.",
-                                                          missing_inputs=sorted(set(missing)), drying_time_status="unavailable"),
-                          cache_status=cache_status)
+    comparison, legacy_recommendation = _select(
+        rankings, forecast, window_hours, request.desired_deadline, unknown_shade, legacy,
+    )
+    result = ComparisonResult(
+        comparison=comparison, spots=results, weather=forecast, provenance=provenance,
+        model=ModelMetadata(model_version=MODEL_VERSION, validation_status="unvalidated"),
+        uncertainty=UncertaintyMetadata(
+            explanation="The score estimates suitability on a fixed scale. Geometry and missing weather limit "
+                        "confidence. Drying time and fabric moisture loss have not been calibrated.",
+            missing_inputs=sorted(set(missing)), drying_time_status="unavailable",
+        ),
+        cache_status=cache_status,
+    )
+    return result, legacy_recommendation
+
+
+def _select(
+    rankings: list[tuple[float, str, set[int]]], forecast: WeatherForecast, window_hours: int,
+    deadline: datetime | None, unknown_shade: set[str], legacy: bool,
+) -> tuple[SpotComparison, Recommendation | None]:
+    if not rankings:
+        return SpotComparison(
+            status="no_suitable_window", winner_spot_id=None, window=None, desired_deadline=deadline,
+            shade_unknown=bool(unknown_shade), explanation="The forecast has no complete daylight window that fits.",
+        ), None
+    maximum, leading_id, leading_starts = min(rankings, key=lambda entry: (-entry[0], entry[1]))
+    contenders = [entry for entry in rankings if entry[0] >= maximum * 0.95]
+    shared = set.intersection(*(entry[2] for entry in contenders))
+    close = len(contenders) > 1
+    shade_unknown = any(entry[1] in unknown_shade for entry in contenders)
+    explanation = ("Available evidence does not clearly distinguish the leading spots."
+                   if close else "This spot has the highest estimated opportunity for the forecast window.")
+    if close and not shared:
+        explanation += " The leading spots have different best windows."
+    if shade_unknown:
+        explanation += " Unsupported sunlight directions use an open-sky estimate and may receive less sunlight."
+    window = _window(forecast, min(shared), window_hours) if shared else None
+    comparison = SpotComparison(
+        status="no_clear_winner" if close else "clear_winner", winner_spot_id=None if close else leading_id,
+        window=window, shade_unknown=shade_unknown, desired_deadline=deadline, explanation=explanation,
+    )
+    fallback = None
+    if legacy:
+        legacy_window = window or _window(forecast, min(leading_starts), window_hours)
+        fallback = Recommendation(spot_id=leading_id, window_start=legacy_window.start,
+                                  window_end=legacy_window.end, explanation=explanation)
+    return comparison, fallback
+
+
+def _window(forecast: WeatherForecast, start: int, duration: int) -> DryingWindow:
+    hours = forecast.hours[start:start + duration]
+    chances = [hour.precipitation_probability_pct for hour in hours if hour.precipitation_probability_pct is not None]
+    peak = max(chances, default=None)
+    return DryingWindow(
+        start=hours[0].timestamp - HOUR, end=hours[-1].timestamp,
+        rain=WindowRain(
+            peak_hourly_rain_chance_pct=peak,
+            chance_coverage="complete" if len(chances) == len(hours) else "partial" if chances else "unavailable",
+            rain_possible=(peak or 0) > 0 or any((hour.precipitation_mm or 0) > 0 for hour in hours),
+        ),
+    )

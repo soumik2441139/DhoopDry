@@ -382,3 +382,58 @@ class SkyScanProfile(BaseModel):
     horizon: HorizonProfile
     warnings: list[str]
     geometry_provenance: DataProvenance
+
+
+class ChanceCoverage(StrEnum):
+    complete = 'complete'
+    partial = 'partial'
+    unavailable = 'unavailable'
+
+
+class WindowRain(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    peak_hourly_rain_chance_pct: confloat(ge=0.0, le=100.0) | None
+    chance_coverage: ChanceCoverage
+    rain_possible: bool
+
+
+class DryingWindow(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    start: AwareDatetime = Field(..., description='ISO 8601 with explicit timezone')
+    end: AwareDatetime = Field(..., description='ISO 8601 with explicit timezone')
+    rain: WindowRain
+
+
+class Status5(StrEnum):
+    clear_winner = 'clear_winner'
+    no_clear_winner = 'no_clear_winner'
+    no_suitable_window = 'no_suitable_window'
+
+
+class SpotComparison(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    status: Status5
+    winner_spot_id: str | None
+    window: DryingWindow | None
+    shade_unknown: bool
+    desired_deadline: AwareDatetime | None
+    explanation: str
+
+
+class ComparisonResult(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    comparison: SpotComparison
+    spots: list[DryingSpotResult]
+    weather: WeatherForecast
+    provenance: list[DataProvenance]
+    model: ModelMetadata
+    uncertainty: UncertaintyMetadata
+    cache_status: CacheStatus

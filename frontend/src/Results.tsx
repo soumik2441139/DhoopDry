@@ -25,7 +25,7 @@ function Source({ item: i }: { item: S["DataProvenance"] }) {
     </p>
   );
 }
-export function Method({ data }: { data?: S["AnalysisResult"] }) {
+export function Method({ data }: { data?: S["ComparisonResult"] }) {
   const [info, set] = useState<S["ValidationSummary"]>(),
     [error, fail] = useState("");
   useEffect(() => {
@@ -94,16 +94,90 @@ export function Method({ data }: { data?: S["AnalysisResult"] }) {
     </section>
   );
 }
+
+export function RecommendationSummary({
+  comparison,
+  names,
+}: {
+  comparison: S["SpotComparison"];
+  names: Record<string, string>;
+}) {
+  const {
+    status,
+    winner_spot_id: winner,
+    window,
+    desired_deadline: deadline,
+  } = comparison;
+  const cutoff = deadline ? new Date(deadline) : null;
+  const cutoffTime = cutoff
+    ?.toLocaleTimeString("en-US", {
+      hour: "numeric",
+      ...(cutoff.getMinutes() ? { minute: "2-digit" } : {}),
+    })
+    .replace(/AM$/, "a.m.")
+    .replace(/PM$/, "p.m.");
+  const title =
+    status === "no_suitable_window"
+      ? `No suitable window${cutoffTime ? ` before ${cutoffTime}` : ""}`
+      : status === "no_clear_winner"
+        ? `No clear winner${comparison.shade_unknown ? " · shade unknown" : ""}`
+        : winner && (names[winner] || winner);
+  const rain = window?.rain;
+  return (
+    <>
+      {window && (
+        <small>
+          {status === "no_clear_winner"
+            ? "Shared drying window"
+            : "Best drying window"}
+        </small>
+      )}
+      <h1 tabIndex={-1}>{title}</h1>
+      {window && (
+        <h2>
+          {date(window.start)} –{" "}
+          {new Date(window.start).toDateString() ===
+          new Date(window.end).toDateString()
+            ? new Date(window.end).toLocaleTimeString("en-GB", {
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            : date(window.end)}
+        </h2>
+      )}
+      {rain && (
+        <div aria-label="Rain risk in this window">
+          <p>
+            {rain.peak_hourly_rain_chance_pct == null ? (
+              "Rain data unavailable"
+            ) : (
+              <>
+                <strong>Peak hourly rain chance</strong>{" "}
+                {rain.peak_hourly_rain_chance_pct}%
+                {rain.chance_coverage === "partial" && " · Partial rain data"}
+              </>
+            )}
+          </p>
+          {rain.rain_possible && (
+            <p role="alert">Rain may affect this drying window.</p>
+          )}
+        </div>
+      )}
+      <p>{comparison.explanation}</p>
+    </>
+  );
+}
+
 export function Results({
   data: d,
   names,
   edit,
 }: {
-  data: S["AnalysisResult"];
+  data: S["ComparisonResult"];
   names: Record<string, string>;
   edit: () => void;
 }) {
-  const [id, pick] = useState(d.recommendation.spot_id);
+  const [id, pick] = useState(d.comparison.winner_spot_id);
   const spot = d.spots.find((s) => s.spot_id === id) || d.spots[0];
   const times = [
     ...new Set(
@@ -112,11 +186,14 @@ export function Results({
       ),
     ),
   ].sort((a, b) => a - b);
+  const windowStart = d.comparison.window?.start;
   const [index, slide] = useState(
-    Math.max(
-      0,
-      times.findIndex((t) => t > Date.parse(d.recommendation.window_start)),
-    ),
+    windowStart
+      ? Math.max(
+          0,
+          times.findIndex((t) => t > Date.parse(windowStart)),
+        )
+      : 0,
   );
   const w = d.weather.hours.find(
     (h) => Date.parse(h.timestamp) === times[index],
@@ -169,7 +246,8 @@ export function Results({
       {unknownHorizon && (
         <p>
           Obstructions are unknown. This score uses an open-sky estimate and
-          actual sunlight may be lower. Add a SkyScan profile measured at this spot.
+          actual sunlight may be lower. Add a SkyScan profile measured at this
+          spot.
         </p>
       )}
       {times.length ? (
@@ -200,9 +278,9 @@ export function Results({
                         ? "repeating-linear-gradient(45deg,#ddd 0 2px,transparent 2px 5px)"
                         : h?.sunlit == null
                           ? "#9e9e9e"
-                        : h.sunlit
-                          ? "#f3ac27"
-                          : "#789cb4",
+                          : h.sunlit
+                            ? "#f3ac27"
+                            : "#789cb4",
                     outline: i === index ? "2px solid #183950" : "",
                   }}
                 />
