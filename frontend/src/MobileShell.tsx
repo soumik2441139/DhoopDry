@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import {
   ChartNoAxesColumn,
   Clock3,
@@ -6,30 +7,44 @@ import {
   MapPin,
   Moon,
   ScanLine,
+  Sparkles,
   Sun,
+  Bookmark,
+  ArrowLeft,
+  Info,
 } from "lucide-react";
 
 const sections = [
+  "splash",
   "welcome",
   "location",
   "spots",
   "shade",
+  "skyscan",
+  "horizon",
   "recommendation",
+  "details",
   "comparison",
   "hourly",
+  "sunlight",
+  "advisor",
+  "saved",
   "evidence",
 ] as const;
 export type Section = (typeof sections)[number];
 export const forecastSection = (section: Section) =>
   section === "recommendation" ||
+  section === "details" ||
   section === "comparison" ||
-  section === "hourly";
+  section === "hourly" ||
+  section === "sunlight" ||
+  section === "advisor";
 
 function currentSection(): Section {
   if (window.location.hash === "#spot-map") return "location";
   return (
     sections.find((section) => `#${section}` === window.location.hash) ??
-    "welcome"
+    (Capacitor.getPlatform() === "android" ? "splash" : "welcome")
   );
 }
 
@@ -48,22 +63,48 @@ export function useSection() {
 }
 
 export function MobileHeader({
+  section,
   method,
   onMethod,
 }: {
+  section: Section;
   method: boolean;
   onMethod: () => void;
 }) {
   const [dark, setDark] = useState(false);
+  const screenHeading: Partial<Record<Section, [string, Section]>> = {
+    location: ["Select location", "welcome"],
+    spots: ["Add drying spot", "location"],
+    shade: ["Shade assessment", "spots"],
+    skyscan: ["SkyScan", "shade"],
+    horizon: ["Horizon profile", "shade"],
+    details: ["Recommendation details", "recommendation"],
+    comparison: ["Compare spots", "recommendation"],
+    hourly: ["Hourly forecast", "recommendation"],
+    sunlight: ["Sunlight explorer", "hourly"],
+    advisor: ["Drying Advisor", "recommendation"],
+    saved: ["Saved spots", "spots"],
+  };
+  const heading = screenHeading[section];
   return (
-    <header className="app-header">
+    <header className={heading ? "app-header stitch-contextual-header" : "app-header"}>
       <div className="wrap header-inner">
         <a className="logo" href="#welcome">
           <Sun aria-hidden="true" /> DhoopDry
         </a>
+        {heading && (
+          <div className="stitch-header-title">
+            <a href={`#${heading[1]}`} aria-label="Previous screen">
+              <ArrowLeft size={21} aria-hidden="true" />
+            </a>
+            <span>{heading[0]}</span>
+          </div>
+        )}
         <div className="header-tools">
-          <button type="button" className="header-method" onClick={onMethod}>
-            {method ? "Back to planner" : "Method & evidence"}
+          <button type="button" className="header-method" onClick={onMethod}
+            aria-label={method ? "Back to planner" : "Method & evidence"}>
+            <span>{method ? "Back to planner" : "Method & evidence"}</span>
+            <Info size={20} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -94,12 +135,14 @@ export function MobileNavigation({
     { id: "location", label: "Location", icon: MapPin },
     { id: "spots", label: "Spots", icon: House },
     { id: "shade", label: "Shade", icon: ScanLine },
+    { id: "saved", label: "Saved", icon: Bookmark },
   ];
   const forecastLinks = [
     { id: "spots", label: "Planner", icon: House },
     { id: "recommendation", label: "Window", icon: Sun },
     { id: "comparison", label: "Compare", icon: ChartNoAxesColumn },
     { id: "hourly", label: "Hourly", icon: Clock3 },
+    { id: "advisor", label: "Advisor", icon: Sparkles },
   ];
   const links =
     result && forecastSection(section)
@@ -113,7 +156,14 @@ export function MobileNavigation({
         <a
           href={`#${id}`}
           key={id}
-          aria-current={section === id ? "location" : undefined}
+          aria-current={
+            section === id ||
+            (section === "sunlight" && id === "hourly") ||
+            (section === "details" && id === "recommendation") ||
+            ((section === "skyscan" || section === "horizon") && id === "shade")
+              ? "location"
+              : undefined
+          }
         >
           <Icon size={20} aria-hidden="true" />
           {label}

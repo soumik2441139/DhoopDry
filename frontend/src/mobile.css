@@ -748,3 +748,410 @@ legend {
     animation: none;
   }
 }
+
+.stitch-onboarding,
+.stitch-processing,
+.stitch-screen-next {
+  display: none;
+}
+
+.advisor-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.advisor-response {
+  margin-block: 16px;
+  padding: 16px;
+  border-radius: var(--control);
+  background: var(--ice);
+  color: var(--ice-ink);
+}
+
+.solar-path {
+  margin: 16px 0;
+  padding: 10px 16px 16px;
+  color: #e4f3ff;
+  background: #182b38;
+  border-radius: var(--radius);
+}
+
+.solar-path svg {
+  display: block;
+  width: 100%;
+}
+
+.stitch-splash {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: calc(100svh - 156px);
+  gap: 16px;
+  text-align: center;
+}
+
+.stitch-splash img {
+  width: min(100%, 320px);
+  height: 176px;
+  object-fit: contain;
+}
+
+.stitch-splash :is(h1, p) {
+  margin: 0;
+}
+
+.stitch-result-stack,
+.stitch-geometry {
+  display: grid;
+  gap: 12px;
+}
+
+.stitch-result-stack .panel {
+  margin-block: 0;
+}
+
+.stitch-dominant-result {
+  display: grid;
+  gap: 10px;
+}
+
+.stitch-dominant-result :is(h1, h2, p),
+.stitch-result-labels h2 {
+  margin-block: 0;
+}
+
+.stitch-result-labels,
+.stitch-factor-list div,
+.stitch-score-list li,
+.stitch-geometry-art {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stitch-result-labels > span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: var(--soft);
+  color: var(--green);
+}
+
+.stitch-result-link {
+  color: var(--navy);
+  text-decoration: none;
+}
+
+.stitch-hour-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  min-height: 112px;
+  gap: 6px;
+}
+
+.stitch-hour-strip > div {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  text-align: center;
+}
+
+.stitch-hour-track {
+  display: flex;
+  align-items: end;
+  background: var(--soft);
+  border-radius: 6px 6px 0 0;
+}
+
+.stitch-hour-track i {
+  display: block;
+  width: 100%;
+  border-radius: 6px 6px 0 0;
+  background: var(--amber);
+}
+
+.stitch-hour-strip [data-visibility="visibility_unknown"] i,
+.stitch-hour-strip [data-visibility="obstructed"] i {
+  background: var(--shade);
+}
+
+.stitch-weather-pair {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.stitch-weather-pair strong {
+  display: block;
+}
+
+.stitch-score-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+
+.stitch-factor-list div,
+.stitch-score-list li {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.stitch-factor-list dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stitch-factor-list dd {
+  margin: 0;
+}
+
+.stitch-geometry {
+  margin-block: 12px;
+}
+
+.stitch-configuration-card {
+  min-width: 0;
+  padding: 12px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.stitch-geometry-art svg {
+  flex: none;
+}
+
+.stitch-geometry-options {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.stitch-geometry-options button {
+  padding-inline: 2px;
+}
+
+.stitch-geometry-options button[aria-pressed="true"] {
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+  border-color: var(--amber);
+}
+
+.stitch-exposure-ribbons,
+.stitch-hourly-curves {
+  margin: 0 0 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--control);
+  background: var(--surface);
+}
+
+.stitch-exposure-ribbons h3,
+.stitch-hourly-curves h3 {
+  margin: 0 0 8px;
+}
+
+.stitch-ribbon {
+  display: flex;
+  gap: 2px;
+  min-height: 14px;
+  margin-block: 4px 9px;
+}
+
+.stitch-ribbon span {
+  flex: 1;
+  border-radius: 2px;
+  background: var(--midnight);
+}
+
+.stitch-ribbon [data-visibility="direct_visible"] {
+  background: var(--amber);
+}
+
+.stitch-ribbon [data-visibility="obstructed"] {
+  background: var(--shade);
+}
+
+.stitch-ribbon [data-visibility="visibility_unknown"] {
+  background: repeating-linear-gradient(135deg, var(--line) 0 3px, var(--soft) 3px 6px);
+}
+
+.stitch-hourly-curves svg {
+  display: block;
+  width: 100%;
+}
+
+.stitch-header-title,
+.header-method svg {
+  display: none;
+}
+
+@media (max-width: 780px) {
+  body {
+    font-family: "Inter Variable", sans-serif;
+    font-weight: 400;
+  }
+
+  :is(h1, h2, h3, .stitch-header-title, .logo) {
+    font-family: "Manrope Variable", sans-serif;
+  }
+
+  :is(.stitch-hour-strip small, .stitch-weather-pair strong, .stitch-score-list strong) {
+    font-family: "Fira Code", monospace;
+    font-weight: 500;
+  }
+
+  .stitch-contextual-header .logo,
+  .stitch-contextual-header .header-method span {
+    display: none;
+  }
+
+  .stitch-contextual-header .header-method svg,
+  .stitch-header-title {
+    display: flex;
+  }
+
+  .stitch-header-title {
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    font-weight: 800;
+  }
+
+  .stitch-header-title a,
+  .stitch-contextual-header .header-method {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+  }
+
+  .stitch-inline-capture {
+    display: none;
+  }
+
+  .app-main[data-screen]:not([data-screen="welcome"]) #welcome,
+  .app-main[data-screen="welcome"] .planner,
+  .app-main[data-screen="processing"] :is([data-planner-panels], #spot-map, #shade),
+  .app-main[data-screen]:not([data-screen="location"]) :is(#location, #spot-map),
+  .app-main[data-screen]:not([data-screen="spots"]) #spots,
+  .app-main[data-screen]:not([data-screen="shade"]) #shade,
+  .app-main[data-screen="location"] #analysis-actions:not(:has([role="status"])),
+  .app-main:is([data-screen="skyscan"], [data-screen="horizon"]) #analysis-actions,
+  .app-main[data-screen]:not([data-screen="recommendation"]) #recommendation,
+  .app-main[data-screen]:not([data-screen="comparison"]) #comparison,
+  .app-main[data-screen]:not([data-screen="hourly"]) #hourly,
+  .app-main:is([data-screen="splash"], [data-screen="welcome"], [data-screen="processing"]) + .mobile-navigation {
+    display: none;
+  }
+
+  .app-main[data-screen="welcome"] {
+    width: min(100% - 32px, 620px);
+    padding-block: 16px max(24px, env(safe-area-inset-bottom));
+  }
+
+  .welcome-card {
+    display: block;
+    padding: 0;
+    background: transparent;
+    color: var(--navy);
+  }
+
+  .welcome-card > :is(.welcome-content, .welcome-illustration) {
+    display: none;
+  }
+
+  .stitch-onboarding {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    min-height: calc(100svh - 98px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+
+  .stitch-onboarding-content {
+    display: grid;
+    gap: 24px;
+    margin-block: auto;
+  }
+
+  .stitch-onboarding figure {
+    margin: 0;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: 0 10px 34px #182b3812;
+  }
+
+  .stitch-onboarding img {
+    display: block;
+    width: 100%;
+    height: 224px;
+    object-fit: contain;
+  }
+
+  .stitch-onboarding h1,
+  .stitch-processing h1 {
+    font-size: clamp(27px, 8vw, 34px);
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+
+  .stitch-onboarding p {
+    max-width: none;
+    color: var(--muted);
+  }
+
+  .stitch-onboarding .action-link {
+    min-height: 52px;
+  }
+
+  .stitch-screen-next {
+    display: flex;
+    margin-block-start: 16px;
+  }
+
+  .app-main[data-screen="location"] .planner {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .app-main[data-screen="location"] #spot-map {
+    order: -1;
+    margin: 0 0 -12px;
+  }
+
+  .app-main[data-screen="location"] #location {
+    position: relative;
+    z-index: 1;
+    border-radius: var(--radius) var(--radius) var(--control) var(--control);
+  }
+
+  .app-main[data-screen="processing"] #analysis-actions {
+    display: grid;
+    align-content: center;
+    min-height: calc(100svh - 170px);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .stitch-processing {
+    display: grid;
+    gap: 20px;
+  }
+
+  .stitch-processing img {
+    width: 100%;
+    max-height: 176px;
+    object-fit: contain;
+  }
+}
