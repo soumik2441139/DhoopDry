@@ -247,6 +247,59 @@ input[type="range"] {
 .maplibregl-map button {
   min-height: 0;
 }
+.skyline-guide {
+  max-width: 320px;
+  color: #496275;
+  font-size: 13px;
+}
+.skyline-guide-picture {
+  position: relative;
+  height: 104px;
+  background: #edf6fb;
+  border: 1px solid #cbd8e1;
+  border-radius: 12px;
+}
+.skyline-guide-picture::before,
+.skyline-guide-picture::after {
+  position: absolute;
+  content: "";
+  left: 8%;
+  right: 20%;
+  top: 70%;
+  border-top: 2px dashed #496275;
+}
+.skyline-guide-picture::after {
+  right: 25%;
+  border-top: 2px solid #8b5600;
+  transform: skewY(-12deg);
+  transform-origin: left;
+}
+.skyline-guide-level,
+.skyline-guide-angle,
+.skyline-guide-roof {
+  position: absolute;
+}
+.skyline-guide-level {
+  top: 73%;
+  left: 9%;
+}
+.skyline-guide-angle {
+  bottom: 52%;
+  left: 16%;
+}
+.skyline-guide-roof {
+  top: 22%;
+  bottom: 12%;
+  right: 8%;
+  width: 17%;
+  padding-top: 7px;
+  background: #d3e4ed;
+  border-top: 3px solid #496275;
+  text-align: center;
+}
+.skyline-guide figcaption {
+  margin-top: 7px;
+}
 .panel {
   overflow-wrap: anywhere;
 }

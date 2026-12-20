@@ -32,8 +32,9 @@ try {
         await page.getByLabel("Elevation °").fill(String(elevation));
         await page.getByText("Save direction").click();
       }
-      await page.getByLabel(/Measurement uncertainty/).fill("4");
-      const saved = page.waitForResponse((response) => response.url() === `${api}/skyscan/profile`
+      const uncertainty = page.getByLabel(/^Measurement uncertainty/);
+      if (await uncertainty.isVisible()) await uncertainty.fill("4");
+      const saved = page.waitForResponse((response) => response.url().split("?")[0] === `${api}/skyscan/profile`
         && response.request().method() === "POST");
       await page.getByText("Apply horizon").click();
       const response = await saved;
@@ -41,8 +42,8 @@ try {
       reference = (await response.json()).profile_id;
       await page.getByText(/Horizon applied/).waitFor();
     }
-    const pending = page.waitForResponse((response) => response.url() === `${api}/analyze`
-      && response.request().method() === "POST");
+    const pending = page.waitForResponse((response) =>
+      [`${api}/compare`, `${api}/analyze`].includes(response.url()) && response.request().method() === "POST");
     await page.getByRole("button", { name: "Find drying window" }).click();
     const response = await pending;
     assert.equal(response.status(), 200, await response.text());
@@ -62,7 +63,7 @@ try {
       const body = response.request().postDataJSON();
       body.spots[0].horizon_profile_id = reference;
       delete body.spots[0].horizon_profile;
-      const replay = await page.request.post(`${api}/analyze`, { data: body });
+      const replay = await page.request.post(response.url(), { data: body });
       assert.equal(replay.status(), 200, await replay.text());
       assert.ok((await replay.json()).provenance.some((item) => item.classification === "sensor_estimated"));
     }

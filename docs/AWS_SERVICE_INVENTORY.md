@@ -16,3 +16,5 @@
 Amplify app `dqfbmvkz2zy41`, branch `staging`, job `3` publishes the score fix. Planning allowances remain USD 10 monthly for backend staging and USD 5 monthly for static hosting and map requests. The release reused the existing stack, app, restricted Maps key and budget alerts.
 
 Current verification covers the listed backend and public frontend paths. Broader acceptance and production release remain pending.
+
+The science candidate reuses the proxy API, Lambda runtime and local catalog interface. On December 20 the public health endpoint responded and its OpenAPI listed the legacy routes. The new structured comparison and detailed horizon endpoints were tested locally.

@@ -1,0 +1,253 @@
+{
+  "fixture_label": "SYNTHETIC DEVELOPMENT DATA \u2014 NOT LIVE",
+  "data": {
+    "spots": [
+      {
+        "spot_id": "roof",
+        "relative_opportunity_score": 0.8,
+        "hourly_exposure": [
+          {
+            "timestamp": "2026-01-01T08:00:00Z",
+            "sunlit": true,
+            "incoming_radiation_wm2": 600,
+            "integrated_energy_whm2": 600
+          },
+          {
+            "timestamp": "2026-01-01T09:00:00Z",
+            "sunlit": true,
+            "incoming_radiation_wm2": 600,
+            "integrated_energy_whm2": 600
+          },
+          {
+            "timestamp": "2026-01-01T10:00:00Z",
+            "sunlit": true,
+            "incoming_radiation_wm2": 600,
+            "integrated_energy_whm2": 600
+          }
+        ],
+        "geometry_assumptions": [
+          "Synthetic unobstructed example"
+        ],
+        "geometry_evidence": "synthetic",
+        "geometry_provenance": {
+          "classification": "synthetic_fixture",
+          "source": "DhoopDry test fixture",
+          "retrieved_at": "2026-01-01T10:00:00Z",
+          "dataset_resolution_m": null,
+          "dataset_age_hours": null,
+          "details": "Fabricated for development"
+        },
+        "daylight_hours": 3,
+        "daylight_hours_with_horizon": 3,
+        "hourly_conditions": [
+          {
+            "timestamp": "2026-01-01T08:00:00Z",
+            "solar_position_timestamp": "2026-01-01T07:30:00Z",
+            "solar_visibility": "direct_visible",
+            "horizon_angle_deg": 0,
+            "received_direct_wm2": 500,
+            "received_diffuse_wm2": 100,
+            "radiation_data_available": true,
+            "open_sky_fallback": false,
+            "relative_hourly_suitability": 0.75
+          },
+          {
+            "timestamp": "2026-01-01T09:00:00Z",
+            "solar_position_timestamp": "2026-01-01T08:30:00Z",
+            "solar_visibility": "direct_visible",
+            "horizon_angle_deg": 0,
+            "received_direct_wm2": 500,
+            "received_diffuse_wm2": 100,
+            "radiation_data_available": true,
+            "open_sky_fallback": false,
+            "relative_hourly_suitability": 0.8
+          },
+          {
+            "timestamp": "2026-01-01T10:00:00Z",
+            "solar_position_timestamp": "2026-01-01T09:30:00Z",
+            "solar_visibility": "direct_visible",
+            "horizon_angle_deg": 0,
+            "received_direct_wm2": 500,
+            "received_diffuse_wm2": 100,
+            "radiation_data_available": true,
+            "open_sky_fallback": false,
+            "relative_hourly_suitability": 0.85
+          }
+        ]
+      },
+      {
+        "spot_id": "balcony",
+        "relative_opportunity_score": 0.5,
+        "hourly_exposure": [
+          {
+            "timestamp": "2026-01-01T08:00:00Z",
+            "sunlit": true,
+            "incoming_radiation_wm2": 600,
+            "integrated_energy_whm2": 600
+          },
+          {
+            "timestamp": "2026-01-01T09:00:00Z",
+            "sunlit": true,
+            "incoming_radiation_wm2": 600,
+            "integrated_energy_whm2": 600
+          },
+          {
+            "timestamp": "2026-01-01T10:00:00Z",
+            "sunlit": true,
+            "incoming_radiation_wm2": 600,
+            "integrated_energy_whm2": 600
+          }
+        ],
+        "geometry_assumptions": [
+          "Synthetic unobstructed example"
+        ],
+        "geometry_evidence": "synthetic",
+        "geometry_provenance": {
+          "classification": "synthetic_fixture",
+          "source": "DhoopDry test fixture",
+          "retrieved_at": "2026-01-01T10:00:00Z",
+          "dataset_resolution_m": null,
+          "dataset_age_hours": null,
+          "details": "Fabricated for development"
+        },
+        "daylight_hours": 3,
+        "daylight_hours_with_horizon": 3,
+        "hourly_conditions": [
+          {
+            "timestamp": "2026-01-01T08:00:00Z",
+            "solar_position_timestamp": "2026-01-01T07:30:00Z",
+            "solar_visibility": "direct_visible",
+            "horizon_angle_deg": 0,
+            "received_direct_wm2": 500,
+            "received_diffuse_wm2": 100,
+            "radiation_data_available": true,
+            "open_sky_fallback": false,
+            "relative_hourly_suitability": 0.45
+          },
+          {
+            "timestamp": "2026-01-01T09:00:00Z",
+            "solar_position_timestamp": "2026-01-01T08:30:00Z",
+            "solar_visibility": "direct_visible",
+            "horizon_angle_deg": 0,
+            "received_direct_wm2": 500,
+            "received_diffuse_wm2": 100,
+            "radiation_data_available": true,
+            "open_sky_fallback": false,
+            "relative_hourly_suitability": 0.5
+          },
+          {
+            "timestamp": "2026-01-01T10:00:00Z",
+            "solar_position_timestamp": "2026-01-01T09:30:00Z",
+            "solar_visibility": "direct_visible",
+            "horizon_angle_deg": 0,
+            "received_direct_wm2": 500,
+            "received_diffuse_wm2": 100,
+            "radiation_data_available": true,
+            "open_sky_fallback": false,
+            "relative_hourly_suitability": 0.55
+          }
+        ]
+      }
+    ],
+    "weather": {
+      "location": {
+        "latitude": 20.2961,
+        "longitude": 85.8245
+      },
+      "source_timestamp": "2026-01-01T10:00:00Z",
+      "retrieved_at": "2026-01-01T10:00:00Z",
+      "hours": [
+        {
+          "timestamp": "2026-01-01T08:00:00Z",
+          "temperature_c": 28,
+          "relative_humidity_pct": 60,
+          "dew_point_c": 19,
+          "wind_speed_mps": 2,
+          "wind_direction_deg": 90,
+          "cloud_cover_pct": 20,
+          "precipitation_mm": 0,
+          "precipitation_probability_pct": 0,
+          "direct_radiation_wm2": 500,
+          "diffuse_radiation_wm2": 100,
+          "solar_irradiance_wm2": 600
+        },
+        {
+          "timestamp": "2026-01-01T09:00:00Z",
+          "temperature_c": 28,
+          "relative_humidity_pct": 60,
+          "dew_point_c": 19,
+          "wind_speed_mps": 2,
+          "wind_direction_deg": 90,
+          "cloud_cover_pct": 20,
+          "precipitation_mm": 0,
+          "precipitation_probability_pct": 0,
+          "direct_radiation_wm2": 500,
+          "diffuse_radiation_wm2": 100,
+          "solar_irradiance_wm2": 600
+        },
+        {
+          "timestamp": "2026-01-01T10:00:00Z",
+          "temperature_c": 28,
+          "relative_humidity_pct": 60,
+          "dew_point_c": 19,
+          "wind_speed_mps": 2,
+          "wind_direction_deg": 90,
+          "cloud_cover_pct": 20,
+          "precipitation_mm": 0,
+          "precipitation_probability_pct": 0,
+          "direct_radiation_wm2": 500,
+          "diffuse_radiation_wm2": 100,
+          "solar_irradiance_wm2": 600
+        }
+      ],
+      "radiation_temporal_basis": "preceding_hour_average",
+      "provenance": {
+        "classification": "synthetic_fixture",
+        "source": "DhoopDry test fixture",
+        "retrieved_at": "2026-01-01T10:00:00Z",
+        "dataset_resolution_m": null,
+        "dataset_age_hours": null,
+        "details": "Fabricated for development"
+      },
+      "quality_notes": [
+        "Synthetic fixture"
+      ]
+    },
+    "provenance": [
+      {
+        "classification": "synthetic_fixture",
+        "source": "DhoopDry test fixture",
+        "retrieved_at": "2026-01-01T10:00:00Z",
+        "dataset_resolution_m": null,
+        "dataset_age_hours": null,
+        "details": "Fabricated for development"
+      }
+    ],
+    "model": {
+      "model_version": "synthetic-fixture",
+      "validation_status": "unvalidated"
+    },
+    "uncertainty": {
+      "explanation": "No scientific inference performed",
+      "missing_inputs": [],
+      "drying_time_status": "unavailable"
+    },
+    "cache_status": "bypass",
+    "comparison": {
+      "status": "clear_winner",
+      "winner_spot_id": "roof",
+      "shade_unknown": false,
+      "window": {
+        "start": "2026-01-01T07:00:00Z",
+        "end": "2026-01-01T10:00:00Z",
+        "rain": {
+          "peak_hourly_rain_chance_pct": 0,
+          "chance_coverage": "complete",
+          "rain_possible": false
+        }
+      },
+      "desired_deadline": null,
+      "explanation": "Synthetic illustration only"
+    }
+  }
+}

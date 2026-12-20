@@ -84,42 +84,14 @@ async function request(path: string, signal: AbortSignal, body?: unknown) {
   }
 }
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-export type Reply =
-  | { status: 200; data: S["AnalysisResult"] }
-  | { status: 202; data: S["JobAccepted"] };
-export async function analyze(
-  body: S["AnalysisRequest"],
-  signal = new AbortController().signal,
-): Promise<Reply> {
-  if (import.meta.env.DEV && demo)
-    return {
-      status: 200,
-      data: (await import("../../../fixtures/analysis_success.json"))
-        .data as S["AnalysisResult"],
-    };
-  return request("analyze", signal, body) as Promise<Reply>;
-}
 export async function plan(
   body: S["AnalysisRequest"],
   signal: AbortSignal,
-  progress: (s: string) => void,
-) {
-  const reply = await analyze(body, signal);
-  if (reply.status === 200) return reply.data;
-  progress("Queued for analysis…");
-  for (let i = 0; i < 45; i++) {
-    await delay(1500);
-    const job: S["JobStatus"] = (
-      await request("jobs/" + encodeURIComponent(reply.data.job_id), signal)
-    ).data;
-    if (job.status === "failed") throw job.error;
-    if (job.status === "completed") {
-      if (job.result) return job.result;
-      break;
-    }
-    if (job.status === "running") progress("Comparing spots…");
-  }
-  throw Error("No result received. Try again later.");
+): Promise<S["ComparisonResult"]> {
+  if (import.meta.env.DEV && demo)
+    return (await import("../../../fixtures/comparison_success.json"))
+      .data as S["ComparisonResult"];
+  return (await request("compare", signal, body)).data;
 }
 export async function validation(
   signal: AbortSignal,
@@ -136,7 +108,7 @@ export async function scan(
   if (import.meta.env.DEV && demo)
     return (await import("../../../fixtures/skyscan_profile.json"))
       .data as S["SkyScanProfile"];
-  const reply = await request("skyscan/profile", signal, body);
+  const reply = await request("skyscan/profile?preserve_gaps=true", signal, body);
   if (reply.status === 202)
     throw Error(
       "Calibration is queued. Keep your measurements and try again later.",

@@ -1,5 +1,13 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { message, scan, type S, type Point } from "./services/api";
+const cardinal = [
+  { label: "North", short: "N", angle: 0 },
+  { label: "East", short: "E", angle: 90 },
+  { label: "South", short: "S", angle: 180 },
+  { label: "West", short: "W", angle: 270 },
+];
+const roughUncertainty = 10;
+
 function Guide({ onCapture }: { onCapture: (azimuth: number, elevation: number) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [note, set] = useState(""),
@@ -122,7 +130,7 @@ function Guide({ onCapture }: { onCapture: (azimuth: number, elevation: number) 
       </div>
       {preview && <button type="button" disabled={reading.heading == null || reading.pitch == null} onClick={() => onCapture(reading.heading!, reading.pitch!)}>Use approximate reading</button>}
       <p>
-        {note} Hold your phone upright in portrait and align the crosshair with the obstruction’s top edge. Sensor readings may be inaccurate near metal or without compass calibration. Check true north and the angle before saving. Camera stays on this device.
+        {note} The camera helps you aim. Hold your phone upright in portrait and align the crosshair with the obstruction’s top edge. Sensor readings may be inaccurate near metal or without compass calibration. Check true north and the angle before saving. Camera stays on this device.
       </p>
     </div>
   );
@@ -139,6 +147,7 @@ export function Scan({
   const [az, a] = useState("0"),
     [el, b] = useState(""),
     [unc, u] = useState(""),
+    [rough, setRough] = useState(true),
     [error, fail] = useState(""),
     [busy, set] = useState(false);
   const [sensorDraft, markSensorDraft] = useState(false);
@@ -146,13 +155,35 @@ export function Scan({
   const [sensorBearings, setSensorBearings] = useState<number[]>([]);
   const ctrl = useRef(new AbortController());
   useEffect(() => () => ctrl.current.abort(), []);
+  const direction = cardinal.find((item) => String(item.angle) === az);
+  const canSave =
+    az !== "" &&
+    el !== "" &&
+    +az >= 0 &&
+    +az < 360 &&
+    Math.abs(+el) <= 90 &&
+    (samples.length < 72 ||
+      editing !== undefined ||
+      samples.some((item) => item.azimuth_deg === +az));
+  const blocked =
+    editing !== undefined || sensorDraft || el !== ""
+      ? "Save the current direction first."
+      : samples.length < 3
+        ? `Save at least three directions to apply the horizon (${samples.length} saved).`
+        : !rough && (unc === "" || !Number.isFinite(+unc) || +unc < 0)
+          ? "Enter your uncertainty in degrees or select Rough estimate."
+          : "";
   async function submit() {
     set(true);
     fail("");
     try {
       const profile = await scan(
-        { location: point, samples, measurement_uncertainty_deg: +unc,
-          orientation_calibration: sensorBearings.length > 0 ? "Approximate portrait device orientation; user reviewed bearing and angle against local reference" : "Manual true-north bearing and skyline elevation entered by user" },
+        {
+          location: point,
+          samples,
+          measurement_uncertainty_deg: rough ? roughUncertainty : +unc,
+          orientation_calibration: sensorBearings.length > 0 ? "Approximate portrait device orientation; user reviewed bearing and angle against local reference" : "Manual true-north bearing and skyline elevation entered by user",
+        },
         ctrl.current.signal,
       );
       if (!ctrl.current.signal.aborted) save(profile);
@@ -165,17 +196,63 @@ export function Scan({
   return (
     <fieldset disabled={busy} className="my-4">
       <p>
-        From your drying spot, record at least three directions. Measure
-        clockwise from true north (east 90°, south 180°, west 270°). Enter the
-        skyline angle above horizontal.
+        Stand where the clothes will hang. Face north, east, south and west in
+        turn. In each direction, estimate the angle from eye level to the top of
+        the roof, tree or wall blocking the sky. Enter 0° for a clear, level
+        horizon.
       </p>
+      <figure className="skyline-guide">
+        <div className="skyline-guide-picture" aria-hidden="true">
+          <span className="skyline-guide-level">Eye level</span>
+          <span className="skyline-guide-angle">Angle to measure</span>
+          <span className="skyline-guide-roof">Roof</span>
+        </div>
+        <figcaption>
+          Measure how far above eye level the skyline appears.
+        </figcaption>
+      </figure>
       <Guide onCapture={(heading, pitch) => {
         a(String((Math.round(heading) + 360) % 360));
         b(String(Math.round(pitch)));
+        setEditing(undefined);
         markSensorDraft(true);
         confirm(false);
       }} />
       {sensorDraft && <label className="scan-confirm"><input type="checkbox" checked={confirmed} onChange={(e) => confirm(e.target.checked)} /> I checked the suggested bearing against true north and corrected the skyline angle below.</label>}
+      <div
+        className="flex flex-wrap gap-2"
+        aria-label="SkyScan directions"
+        role="group"
+      >
+        {cardinal.map((item) => {
+          const saved = samples.find(
+            (sample) => sample.azimuth_deg === item.angle,
+          );
+          return (
+            <button
+              key={item.angle}
+              type="button"
+              aria-pressed={direction === item}
+              aria-label={`${item.label}${saved ? `, saved ${saved.elevation_deg} degrees` : ""}`}
+              onClick={() => {
+                a(String(item.angle));
+                b(saved ? String(saved.elevation_deg) : "");
+                setEditing(saved?.azimuth_deg);
+                markSensorDraft(saved !== undefined && sensorBearings.includes(saved.azimuth_deg));
+                confirm(false);
+              }}
+            >
+              {item.short}
+              {saved && ` · ${saved.elevation_deg}°`}
+            </button>
+          );
+        })}
+      </div>
+      <p>
+        {direction
+          ? `Facing ${direction.label.toLowerCase()} (${az}°)`
+          : `Custom direction (${az}°)`}
+      </p>
       <div className="flex gap-2">
         <label>
           Direction °
@@ -198,7 +275,7 @@ export function Scan({
       </div>
       <button
         type="button"
-        disabled={(sensorDraft && !confirmed) || !az || !el || +az < 0 || +az >= 360 || +el < -90 || +el > 90}
+        disabled={!canSave || (sensorDraft && !confirmed)}
         onClick={() => {
           update([
             ...samples.filter(
@@ -251,24 +328,43 @@ export function Scan({
         ))}
       </div>
       <label>
-        Measurement uncertainty (± degrees)
-        <input
-          type="number"
-          step="any"
-          value={unc}
-          onChange={(e) => u(e.target.value)}
-        />
+        How closely did you estimate?
+        <select
+          value={rough ? "rough" : "known"}
+          onChange={(e) => setRough(e.target.value === "rough")}
+        >
+          <option value="rough">Rough estimate</option>
+          <option value="known">I know my measurement uncertainty</option>
+        </select>
       </label>
+      {rough ? (
+        <p>Rough estimates are marked with ±{roughUncertainty}° uncertainty.</p>
+      ) : (
+        <label>
+          Measurement uncertainty (± degrees)
+          <input
+            type="number"
+            step="any"
+            min="0"
+            value={unc}
+            onChange={(e) => u(e.target.value)}
+          />
+        </label>
+      )}
       <button
         type="button"
         className="my-3"
-        disabled={
-          editing !== undefined || sensorDraft || samples.length < 3 || !unc || +unc < 0
-        }
+        aria-describedby={blocked ? "skyscan-apply-hint" : undefined}
+        disabled={Boolean(blocked)}
         onClick={submit}
       >
         {busy ? "Submitting…" : "Apply horizon"}
       </button>
+      {blocked && (
+        <p id="skyscan-apply-hint" aria-live="polite">
+          {blocked}
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
     </fieldset>
   );
