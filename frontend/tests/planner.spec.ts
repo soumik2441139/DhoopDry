@@ -35,14 +35,20 @@ test("geolocation granted", async ({ context, page }) => {
   await page.getByRole("button", { name: "Locate me" }).click();
   await expect(page.getByLabel("Latitude")).toHaveValue("12.000000");
 });
-test("scrubbing the hourly suitability leaves the best-window score stable", async ({ page }) => {
-  await page.route("**/compare", (route) => route.fulfill({ json: sample("comparison_success") }));
+test("scrubbing the hourly suitability leaves the best-window score stable", async ({
+  page,
+}) => {
+  await page.route("**/compare", (route) =>
+    route.fulfill({ json: sample("comparison_success") }),
+  );
   await action(page).click();
   const hourly = page.getByText(/Hourly drying suitability/);
   await expect(hourly).toContainText("0.75");
   await page.getByRole("slider").press("End");
   await expect(hourly).toContainText("0.85");
-  await expect(page.getByRole("button", { name: /Rooftop · score/ })).toContainText("0.80");
+  await expect(
+    page.getByRole("button", { name: /Rooftop · score/ }),
+  ).toContainText("0.80");
   await expect(page.locator("h1")).toHaveText("Rooftop");
 });
 test("mobile city selection works with geolocation denied", async ({
@@ -140,7 +146,9 @@ test("deadline is timezone aware and an ineligible forecast gives no later recom
   context,
 }) => {
   const cdp = await context.newCDPSession(page);
-  await cdp.send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Kolkata" });
+  await cdp.send("Emulation.setTimezoneOverride", {
+    timezoneId: "Asia/Kolkata",
+  });
   const json = sample("comparison_success");
   const cutoff = "2026-01-01T09:00";
   const expected = "2026-01-01T03:30:00.000Z";
@@ -150,7 +158,9 @@ test("deadline is timezone aware and an ineligible forecast gives no later recom
     window: null,
     desired_deadline: expected,
   });
-  await page.getByLabel(/Bring laundry in by/).fill(cutoff);
+  const deadline = page.getByLabel(/Bring laundry in by/);
+  await deadline.fill(cutoff);
+  await expect(deadline).toHaveValue(cutoff);
   await page.route("**/compare", (route) => {
     expect(route.request().postDataJSON().desired_deadline).toBe(expected);
     return route.fulfill({ json });
@@ -217,8 +227,12 @@ test("manual SkyScan", async ({ page }) => {
     "rough",
   );
   await page.getByLabel(/How closely did you estimate/).selectOption("known");
-  await expect(page.getByText(/Enter your uncertainty in degrees/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Apply horizon" })).toBeDisabled();
+  await expect(
+    page.getByText(/Enter your uncertainty in degrees/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Apply horizon" }),
+  ).toBeDisabled();
   await page.getByLabel(/How closely did you estimate/).selectOption("rough");
   await expect(
     page.getByRole("button", { name: "Apply horizon" }),

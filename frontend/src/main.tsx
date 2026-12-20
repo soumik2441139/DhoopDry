@@ -110,13 +110,16 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [busy]);
   const chosen = spots.filter((s) => ids.includes(s.id));
-  async function run() {
+  async function run(submittedDeadline: string) {
     reset();
     focus("");
+    setDeadline(submittedDeadline);
     const c = (active.current = new AbortController());
     status("Checking sunlight and weather…");
     try {
-      const deadlineDate = deadline ? new Date(deadline) : null;
+      const deadlineDate = submittedDeadline
+        ? new Date(submittedDeadline)
+        : null;
       if (deadlineDate && !Number.isFinite(deadlineDate.getTime()))
         throw Error("Enter a valid date and time for the cutoff.");
       const data = await plan(
@@ -211,7 +214,9 @@ function App() {
                 className="panel"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  run();
+                  run(
+                    String(new FormData(e.currentTarget).get("deadline") ?? ""),
+                  );
                 }}
               >
                 <div className="columns">
@@ -341,11 +346,12 @@ function App() {
                       Bring laundry in by (optional)
                       <input
                         type="datetime-local"
-                        value={deadline}
+                        name="deadline"
+                        defaultValue={deadline}
                         aria-describedby="deadline-hint"
-                        onChange={(event) => {
+                        onInput={(event) => {
                           reset();
-                          setDeadline(event.target.value);
+                          setDeadline(event.currentTarget.value);
                         }}
                       />
                     </label>
