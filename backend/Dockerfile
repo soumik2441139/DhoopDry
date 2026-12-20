@@ -22,7 +22,9 @@ FROM runtime AS buildings
 ARG BUILDING_CATALOG_SHA256
 ENV DHOOPDRY_BUILDING_CATALOG=/opt/dhoopdry-buildings/catalog.json
 COPY building-assets/catalog.json building-assets/ATTRIBUTION.txt /opt/dhoopdry-buildings/
-RUN test -s /opt/dhoopdry-buildings/ATTRIBUTION.txt +    && printf '%s  %s\n' "$BUILDING_CATALOG_SHA256" "$DHOOPDRY_BUILDING_CATALOG" | sha256sum --check --status +    && python -c 'import json, os; from pathlib import Path; from app.horizon.autoshadow.provider import LocalBuildingProvider; p = Path(os.environ["DHOOPDRY_BUILDING_CATALOG"]); assert json.loads(p.read_bytes())["source"] in ("openstreetmap", "overture"); LocalBuildingProvider.load(p)'
+RUN test -s /opt/dhoopdry-buildings/ATTRIBUTION.txt \
+    && printf '%s  %s\n' "$BUILDING_CATALOG_SHA256" "$DHOOPDRY_BUILDING_CATALOG" | sha256sum --check --status \
+    && python -c 'import json, os; from pathlib import Path; from app.horizon.autoshadow.provider import LocalBuildingProvider; p = Path(os.environ["DHOOPDRY_BUILDING_CATALOG"]); assert json.loads(p.read_bytes())["source"] in ("openstreetmap", "overture"); LocalBuildingProvider.load(p)'
 
 FROM terrain AS combined
 COPY --from=buildings /opt/dhoopdry-buildings/ /opt/dhoopdry-buildings/

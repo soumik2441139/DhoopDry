@@ -275,7 +275,11 @@ def resolve_spot_geometry(body: AnalysisRequest) -> set[str]:
     terrain = app.state.terrain
     catalog = os.getenv("DHOOPDRY_BUILDING_CATALOG", "")
     resolved = set()
+    deadline = time.monotonic() + 3
     for spot in body.spots:
+        if time.monotonic() >= deadline:
+            logger.info("automatic_geometry_budget_exhausted")
+            break
         if spot.horizon_profile is not None:
             continue
         query = HorizonRequest(location=spot.location or body.location, observer_height_m=spot.observer_height_m,

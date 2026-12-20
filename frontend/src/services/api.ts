@@ -33,12 +33,7 @@ export function message(e: unknown) {
   if (e instanceof TypeError)
     return "Cannot reach the service. Check your connection and try again.";
   const error = e as Partial<S["StructuredError"]>;
-  return [
-    error?.message || "Service unavailable. Try again.",
-    error?.request_id,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  return error?.message || "Service unavailable. Try again.";
 }
 async function request(path: string, signal: AbortSignal, body?: unknown) {
   const root = apiRoot(import.meta.env.VITE_BACKEND_URL, import.meta.env.DEV);
