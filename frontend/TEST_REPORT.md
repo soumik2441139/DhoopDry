@@ -1,5 +1,13 @@
 # Frontend verification
 
+## Stitch candidate
+
+The redesign is based on integration `430b97786aa1673e9754ec039f1b5aad1ee37823`. The suite retains the 23 behavioral cases below and adds navigation, browser back, preserved forecast hour, keyboard skip navigation, theme toggle, map, processing status and sparse saved-horizon correction coverage. The planner layout is exercised at 320, 360, 375, 390, 414, 430, 768, 1024, 1280, 1440 and 1920 px. Synthetic camera events and fixtures remain separate from live forecasts.
+
+On Windows with Node 22.18.0 and Chromium 161.0.8219.4, `npm run typecheck`, `npm run lint`, `npm run build`, `npm run build:staging` and `npm run contract:check` passed. The final `npm test -- --reporter=line` run passed 25 of 25 tests in 18.6 s. MapLibre still triggers Vite's chunk-size warning and remains deferred until the map opens. The final build and browser runs used the unchanged lockfile.
+
+The locally served production candidate used actual staging forecast responses through a test-harness bridge. Delhi at 390 px and Bhubaneswar at 1440 px each returned HTTP 200 and 24 records per spot, with `no_clear_winner`. Both horizon checks returned HTTP 503 `missing_geometry`, showed the fallback, and allowed the comparison to continue. The selected-hour score was visible and neither viewport overflowed horizontally. The redesigned candidate was served locally for these checks.
+
 Base revision `3c92605d39a94583b0360814bd832df05fe1d78b` on `integration/dhoopdry`. The frontend changes use the existing OpenAPI v1.0.0 request and response types.
 
 ## Reproduce

@@ -50,6 +50,7 @@ function App() {
   const [section, go] = useSection();
   const method = section === "evidence";
   const returnSection = useRef<Section>("welcome");
+  const main = useRef<HTMLElement>(null);
   const [city, citySet] = useState("Bhubaneswar"),
     [coords, setCoords] = useState(cities.Bhubaneswar.map(String));
   const [ids, select] = useState(["roof", "balcony"]),
@@ -213,7 +214,14 @@ function App() {
   }, [result, section]);
   return (
     <>
-      <a className="skip-link" href="#main-content">
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(event) => {
+          event.preventDefault();
+          main.current?.focus();
+        }}
+      >
         Skip to content
       </a>
       <MobileHeader
@@ -226,7 +234,12 @@ function App() {
           }
         }}
       />
-      <main className="wrap app-main" id="main-content" tabIndex={-1}>
+      <main
+        className="wrap app-main"
+        id="main-content"
+        tabIndex={-1}
+        ref={main}
+      >
         {demo && (
           <p role="alert">
             Synthetic development example · Fixed rooftop and balcony results,

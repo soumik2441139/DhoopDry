@@ -1,5 +1,17 @@
 # Recording the drying planner
 
+## 60–90 second mobile walkthrough
+
+| Time | On-screen action and narration |
+| --- | --- |
+| 0–13 s | Start at Welcome and choose Delhi. “Two spots at the same address can get the same weather and very different sunlight.” |
+| 13–26 s | Review the rooftop and balcony above-ground heights. Request shade for the balcony. “This staging location does not have automatic building coverage. We can still compare forecasts or add our own skyline.” |
+| 26–45 s | Open manual SkyScan. Add and review a few directions. Explain that the skyline is an estimate and gaps in the measurements leave uncertainty. Label example angles on screen when an actual measurement is unavailable. |
+| 45–60 s | Submit the profile and compare spots. Read the recommended window or the tie exactly as returned. Mention any rain warning or unavailable geometry. |
+| 60–75 s | Scrub the hourly view, point out the separate fixed best-window score, and open Scientific insights to show the model and provenance. |
+
+For a backup recording, skip the scan and run the weather-based comparison. Use the fixed publication deadline and ordinary staging request volume. Never claim automatic building shade is active when the service returns `missing_geometry`.
+
 Use the approved HTTPS frontend with its staging API configured. Confirm that the page opens without a synthetic-data banner. For a local recording, run the integration backend and frontend as described in FRONTEND_HANDOFF.md. Identify that recording as a local integration demo. City coordinates avoid sharing a personal location.
 
 1. Select **Delhi** from Location. Keep **Rooftop** and **Balcony** selected. Expand **Spot heights above ground (m)** and review the editable assumptions.

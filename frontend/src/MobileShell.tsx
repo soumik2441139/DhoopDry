@@ -26,6 +26,7 @@ export const forecastSection = (section: Section) =>
   section === "hourly";
 
 function currentSection(): Section {
+  if (window.location.hash === "#spot-map") return "location";
   return (
     sections.find((section) => `#${section}` === window.location.hash) ??
     "welcome"
