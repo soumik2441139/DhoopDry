@@ -138,7 +138,17 @@ def horizon(request: Request, body: HorizonRequest):
             or len(body.obstruction_samples or []) > 72):
         return failure(request, "invalid_horizon_configuration", "Geometry request exceeds processing limits", 422)
     if body.geometry_source == "building":
-        return failure(request, "missing_geometry", "Building-scale geometry is unavailable", 503)
+        # Load native building libraries and the local catalog only on the AutoShadow path.
+        from app.horizon.autoshadow.provider import BuildingsUnavailable
+        from app.horizon.autoshadow.service import configured_service
+
+        try:
+            service = configured_service(os.getenv("DHOOPDRY_BUILDING_CATALOG", ""))
+            return service.horizon(body, app.state.terrain)
+        except BuildingsUnavailable as exc:
+            return failure(request, "missing_geometry", str(exc), 503)
+        except ValueError as exc:
+            return failure(request, "invalid_horizon_configuration", str(exc), 422)
     if body.geometry_source == "terrain" or (body.geometry_source == "combined" and not body.obstruction_samples):
         try:
             return app.state.terrain.horizon(body)

@@ -2,7 +2,7 @@
 from datetime import timedelta
 from math import exp
 
-from app.horizon.engine import angle_at
+from app.horizon.engine import AUTOSHADOW_MODEL, profile_angle_at
 from app.schemas.generated import (
     AnalysisRequest,
     AnalysisResult,
@@ -57,7 +57,9 @@ def analyze(request: AnalysisRequest, forecast: WeatherForecast, cache_status: s
         sun = positions(location, [h.timestamp - timedelta(minutes=30) for h in forecast.hours])
         # Directional angles are already measured at the observer. A terrain
         # provider uses height above ground when constructing those angles.
-        horizon = spot.horizon_profile if spot.horizon_profile and spot.horizon_profile.samples else None
+        horizon = spot.horizon_profile
+        if horizon and not horizon.samples and horizon.model_version != AUTOSHADOW_MODEL:
+            horizon = None
         if horizon is None:
             missing.append(f"{spot.spot_id}: horizon geometry")
         else:
@@ -69,7 +71,9 @@ def analyze(request: AnalysisRequest, forecast: WeatherForecast, cache_status: s
         index_values = []
         daylight = []
         for hour, position in zip(forecast.hours, sun):
-            horizon_angle = angle_at(horizon.samples, position.azimuth_deg) if horizon else None
+            horizon_angle = profile_angle_at(horizon, position.azimuth_deg) if horizon else None
+            if horizon and horizon.model_version == AUTOSHADOW_MODEL and horizon_angle is None and position.elevation_deg > 0:
+                missing.append(f"{spot.spot_id}: unsupported AutoShadow solar direction")
             sunlit, radiation = adjusted_radiation(hour.direct_radiation_wm2, hour.diffuse_radiation_wm2,
                                                    position.elevation_deg, horizon_angle,
                                                    horizon.sky_view_factor if horizon else None)
@@ -128,6 +132,8 @@ def analyze(request: AnalysisRequest, forecast: WeatherForecast, cache_status: s
     explanation += "Warmer, drier air, wind and received solar radiation raise the estimate. Rain reduces it."
     if any(item.endswith(": horizon geometry") for item in missing):
         explanation += " Spots without a horizon use an open-sky estimate and may receive less sunlight."
+    if any(item.endswith(": unsupported AutoShadow solar direction") for item in missing):
+        explanation += " Unsupported AutoShadow directions have unknown sunlight status and use an open-sky radiation estimate."
     return AnalysisResult(recommendation=Recommendation(spot_id=winner_id, window_start=start, window_end=end,
                                                         explanation=explanation), spots=results, weather=forecast,
                           provenance=provenance, model=ModelMetadata(model_version=MODEL_VERSION, validation_status="unvalidated"),

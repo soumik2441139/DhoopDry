@@ -1,11 +1,12 @@
 """Manual horizon geometry and angular interpolation."""
 from datetime import UTC, datetime
 from itertools import pairwise
-from math import atan2, degrees, pi, sin
+from math import atan2, degrees, isclose, pi, sin
 
 from app.schemas.generated import DataProvenance, HorizonProfile, ObstructionSample
 
 MODEL_VERSION = "horizon-manual-1"
+AUTOSHADOW_MODEL = "horizon-autoshadow-1"
 
 
 def obstruction_angle(obstruction_elevation_m: float, observer_elevation_m: float, distance_m: float) -> float:
@@ -29,6 +30,32 @@ def angle_at(samples: list[ObstructionSample], azimuth_deg: float) -> float | No
             fraction = (azimuth - left_az) / (right_az - left_az)
             return left_angle + fraction * (right_angle - left_angle)
     return None
+
+
+def bounded_angle_at(samples, azimuth_deg, max_gap_deg) -> tuple[float | None, float | None]:
+    """Use exact bearings or interpolate only between adjacent supported bearings."""
+    azimuth = azimuth_deg % 360
+    ordered = sorted(samples, key=lambda sample: sample.azimuth_deg)
+    for sample in ordered:
+        if isclose(sample.azimuth_deg, azimuth, rel_tol=0, abs_tol=1e-9):
+            return sample.elevation_deg, sample.uncertainty_deg
+    if len(ordered) < 2:
+        return None, None
+    for left, right in zip(ordered, ordered[1:] + ordered[:1]):
+        gap = (right.azimuth_deg - left.azimuth_deg) % 360
+        if (azimuth - left.azimuth_deg) % 360 < gap <= max_gap_deg:
+            uncertainty = (max(left.uncertainty_deg, right.uncertainty_deg)
+                           if left.uncertainty_deg is not None and right.uncertainty_deg is not None else None)
+            return angle_at([left, right], azimuth), uncertainty
+    return None, None
+
+
+def profile_angle_at(horizon: HorizonProfile, azimuth: float) -> float | None:
+    if horizon.model_version == AUTOSHADOW_MODEL:
+        if horizon.resolution_deg is None:
+            return None
+        return bounded_angle_at(horizon.samples, azimuth, horizon.resolution_deg)[0]
+    return angle_at(horizon.samples, azimuth)
 
 
 def sky_view_factor(samples: list[ObstructionSample]) -> float | None:
