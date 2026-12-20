@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Results, Method, RecommendationSummary } from "./Results";
 import { Geometry } from "./Geometry";
+import { mapAvailable } from "./services/mapConfig";
 import {
   forecastSection,
   MobileHeader,
@@ -368,24 +369,28 @@ function App() {
                       ))}
                     </div>
                   )}
-                  <button
-                    type="button"
-                    className="map-toggle"
-                    onClick={() => map(!mapped)}
-                    aria-expanded={mapped}
-                    aria-controls={mapped && valid ? "spot-map" : undefined}
-                  >
-                    <MapPin size={18} aria-hidden="true" />
-                    {mapped ? "Hide map" : "Choose on map"}
-                  </button>
+                  {mapAvailable ? (
+                    <button
+                      type="button"
+                      className="map-toggle"
+                      onClick={() => map(!mapped)}
+                      aria-expanded={mapped}
+                      aria-controls={mapped && valid ? "spot-map" : undefined}
+                    >
+                      <MapPin size={18} aria-hidden="true" />
+                      {mapped ? "Hide map" : "Choose on map"}
+                    </button>
+                  ) : (
+                    <p>Map not available in this build. Choose a city or select Coordinates for a precise location.</p>
+                  )}
                   {positionAccuracy != null && positionAccuracy > 100 && (
                     <p>
                       Your device estimates accuracy within{" "}
-                      {Math.round(positionAccuracy)} m. Confirm the pin or enter
-                      coordinates for a more precise location.
+                      {Math.round(positionAccuracy)} m. {mapAvailable ? "Confirm the pin or enter coordinates" : "Enter coordinates"}
+                      {" "}for a more precise location.
                     </p>
                   )}
-                  {mapped && (
+                  {mapAvailable && mapped && (
                     <a href="#spot-map" className="inline-link">
                       Go to map and pins
                     </a>
@@ -518,7 +523,7 @@ function App() {
                   </p>
                 </section>
               </div>
-              {mapped && valid && (
+              {mapAvailable && mapped && valid && (
                 <section className="panel map-panel" id="spot-map">
                   <h2>
                     <MapPin aria-hidden="true" /> Confirm your map pins

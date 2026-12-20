@@ -1,4 +1,5 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
+import { cancelReason, requestDeadline } from "./requestDeadline";
 import type { components } from "../types/api.generated";
 export type S = components["schemas"];
 export type Point = S["GeoLocation"];
@@ -42,10 +43,10 @@ export function message(e: unknown) {
 async function request(path: string, signal: AbortSignal, body?: unknown) {
   const root = apiRoot(import.meta.env.VITE_BACKEND_URL, import.meta.env.DEV);
   for (let attempt = 0; ; attempt++) {
-    signal.throwIfAborted();
+    cancelReason(signal);
+    const deadline = requestDeadline(signal, 40000);
     try {
-      const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(40000)]);
-      const response = await send(root + "/" + path, requestSignal, body);
+      const response = await send(root + "/" + path, deadline.signal, body);
       if (!body && !attempt && [502, 503, 504].includes(response.status)) {
         await delay(900);
         continue;
@@ -73,6 +74,8 @@ async function request(path: string, signal: AbortSignal, body?: unknown) {
         continue;
       }
       throw e;
+    } finally {
+      deadline.dispose();
     }
   }
 }
@@ -89,11 +92,11 @@ async function send(url: string, signal: AbortSignal, body: unknown): Promise<Re
     url, method, headers, data: body, disableRedirects: true,
     connectTimeout: 8000, readTimeout: 30000, responseType: "text",
   }).catch((cause: unknown) => {
-    signal.throwIfAborted();
+    cancelReason(signal);
     throw new TypeError("Native forecast request failed", { cause });
   });
   // The native transport cannot cancel an in-flight request. Its response is ignored after abort or timeout.
-  signal.throwIfAborted();
+  cancelReason(signal);
   const payload = typeof response.data === "string" ? response.data : JSON.stringify(response.data);
   const empty = [204, 205, 304].includes(response.status);
   return new Response(empty ? null : payload, { status: response.status });

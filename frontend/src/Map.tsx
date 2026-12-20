@@ -9,6 +9,7 @@ import {
 import type { FeatureCollection, LineString } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Point, S } from "./services/api";
+import { mapStyleUrl } from "./services/mapConfig";
 
 const shadeLayer = "dhoopdry-shade-directions";
 function directions(
@@ -48,9 +49,8 @@ function directions(
   };
 }
 
-const url = import.meta.env.VITE_MAP_STYLE_URL;
 const style: string | StyleSpecification | undefined =
-  url ||
+  mapStyleUrl ||
   (import.meta.env.DEV
     ? {
         version: 8,
