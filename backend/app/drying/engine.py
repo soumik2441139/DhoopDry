@@ -68,12 +68,15 @@ def analyze(request: AnalysisRequest, forecast: WeatherForecast, cache_status: s
     )
 
 
-def compare(request: AnalysisRequest, forecast: WeatherForecast, cache_status: str) -> ComparisonResult:
-    return _evaluate(request, forecast, cache_status)[0]
+def compare(
+    request: AnalysisRequest, forecast: WeatherForecast, cache_status: str, *, as_of: datetime | None = None,
+) -> ComparisonResult:
+    return _evaluate(request, forecast, cache_status, as_of=as_of)[0]
 
 
 def _evaluate(
     request: AnalysisRequest, forecast: WeatherForecast, cache_status: str, *, legacy: bool = False,
+    as_of: datetime | None = None,
 ) -> tuple[ComparisonResult, Recommendation | None]:
     if not request.spots:
         raise ValueError("At least one drying spot is required")
@@ -83,12 +86,14 @@ def _evaluate(
         raise ValueError("Forecast has no hours")
     results = []
     rankings = []
+    lower_bounds = {}
     missing = []
     unknown_shade = set()
     window_hours = min(3, len(forecast.hours) if legacy and request.desired_deadline is None else request.forecast_hours)
     eligible = [
         start for start in range(len(forecast.hours) - window_hours + 1)
-        if (request.desired_deadline is None
+        if (as_of is None or forecast.hours[start].timestamp - HOUR >= as_of)
+        and (request.desired_deadline is None
             or forecast.hours[start + window_hours - 1].timestamp <= request.desired_deadline)
         and all(right.timestamp - left.timestamp == HOUR
                 for left, right in pairwise(forecast.hours[start:start + window_hours]))
@@ -113,7 +118,9 @@ def _evaluate(
         exposure = []
         horizon_angles = []
         index_values = []
+        lower_indices = []
         daylight = []
+        sky_view = horizon.sky_view_factor if horizon else None
         for hour, position in zip(forecast.hours, sun):
             horizon_angle = profile_angle_at(horizon, position.azimuth_deg) if horizon else None
             horizon_angles.append(horizon_angle)
@@ -131,11 +138,13 @@ def _evaluate(
             daylight.append(position.elevation_deg > 0)
             if not daylight[-1]:
                 index_values.append(0.0)
+                lower_indices.append(0.0)
                 continue
             if (hour.temperature_c is None or hour.relative_humidity_pct is None
                     or hour.wind_speed_mps is None or radiation is None):
                 missing.append(f"{spot.spot_id}: weather or radiation for {hour.timestamp.isoformat()}")
                 index_values.append(None)
+                lower_indices.append(0.0)
                 continue
             vapour_deficit = vpd_kpa(hour.temperature_c, hour.relative_humidity_pct)
             wind_factor = 1 + min(hour.wind_speed_mps, 10) / 2
@@ -150,18 +159,32 @@ def _evaluate(
                 rain_factor = 0.75 if rain is not None and rain > 0 else 1.0
             else:
                 rain_factor = (1 - (rain_probability or 0) / 100) * (0.1 if rain is not None and rain > 0 else 1.0)
-            index_values.append(vapour_deficit * wind_factor * solar_factor * rain_factor)
+            raw_index = vapour_deficit * wind_factor * solar_factor * rain_factor
+            index_values.append(raw_index)
+            if not legacy and (horizon_angle is None or sky_view is None):
+                # Unsupported components can contribute anywhere from zero to their open-sky value.
+                # Retain known direct and diffuse components independently.
+                known_direct = hour.direct_radiation_wm2 if sunlit else 0.0
+                known_diffuse = hour.diffuse_radiation_wm2 * sky_view if sky_view is not None else 0.0
+                known_solar_factor = 1 + (known_direct + known_diffuse) / 400
+                lower_indices.append(vapour_deficit * wind_factor * known_solar_factor * rain_factor)
+                if known_solar_factor < solar_factor:
+                    unknown_shade.add(spot.spot_id)
+            else:
+                lower_indices.append(raw_index)
         windows = {}
+        lower_windows = []
         for start in eligible:
             stop = start + window_hours
             block = index_values[start:stop]
             if not any(daylight[start:stop]) or any(value is None for value in block):
                 continue
             windows[start] = sum(block) / window_hours
+            lower_windows.append(sum(lower_indices[start:stop]) / window_hours)
         best = max(windows.values(), default=None)
         if best is not None:
             rankings.append((best, spot.spot_id, {start for start, value in windows.items() if value == best}))
-        sky_view = horizon.sky_view_factor if horizon else None
+            lower_bounds[spot.spot_id] = max(lower_windows)
         hourly_conditions = [
             _hourly_conditions(hour, is_day, angle, position.elevation_deg, sky_view, raw)
             for hour, position, is_day, angle, raw in zip(forecast.hours, sun, daylight, horizon_angles, index_values)
@@ -175,7 +198,7 @@ def _evaluate(
             daylight_hours=sum(daylight), daylight_hours_with_horizon=supported,
         ))
     comparison, legacy_recommendation = _select(
-        rankings, forecast, window_hours, request.desired_deadline, unknown_shade, legacy,
+        rankings, lower_bounds, forecast, window_hours, request.desired_deadline, unknown_shade, legacy,
     )
     result = ComparisonResult(
         comparison=comparison, spots=results, weather=forecast, provenance=provenance,
@@ -231,7 +254,8 @@ def _hourly_conditions(
 
 
 def _select(
-    rankings: list[tuple[float, str, set[int]]], forecast: WeatherForecast, window_hours: int,
+    rankings: list[tuple[float, str, set[int]]], lower_bounds: dict[str, float],
+    forecast: WeatherForecast, window_hours: int,
     deadline: datetime | None, unknown_shade: set[str], legacy: bool,
 ) -> tuple[SpotComparison, Recommendation | None]:
     if not rankings:
@@ -240,7 +264,8 @@ def _select(
             shade_unknown=bool(unknown_shade), explanation="The forecast has no complete daylight window that fits.",
         ), None
     maximum, leading_id, leading_starts = min(rankings, key=lambda entry: (-entry[0], entry[1]))
-    contenders = [entry for entry in rankings if entry[0] >= maximum * 0.95]
+    threshold = (maximum if legacy else max(lower_bounds.values())) * 0.95
+    contenders = [entry for entry in rankings if entry[0] >= threshold]
     shared = set.intersection(*(entry[2] for entry in contenders))
     close = len(contenders) > 1
     shade_unknown = any(entry[1] in unknown_shade for entry in contenders)
@@ -249,7 +274,12 @@ def _select(
     if close and not shared:
         explanation += " The leading spots have different best windows."
     if shade_unknown:
-        explanation += " Unsupported sunlight directions use an open-sky estimate and may receive less sunlight."
+        if legacy:
+            explanation += " Unsupported sunlight directions use an open-sky estimate and may receive less sunlight."
+        else:
+            explanation += " Scores and times use open-sky estimates where shade evidence is missing."
+            if close:
+                explanation += " Local shade could change the order of these spots."
     window = _window(forecast, min(shared), window_hours) if shared else None
     comparison = SpotComparison(
         status="no_clear_winner" if close else "clear_winner", winner_spot_id=None if close else leading_id,

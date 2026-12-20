@@ -279,7 +279,9 @@ def compute_analysis(
     from app.drying.engine import analyze as analyze_spots
     from app.drying.engine import compare as compare_spot_windows
 
-    return (compare_spot_windows if compare_spots else analyze_spots)(body, forecast, cache_status)
+    if compare_spots:
+        return compare_spot_windows(body, forecast, cache_status, as_of=datetime.now(UTC))
+    return analyze_spots(body, forecast, cache_status)
 
 
 @app.get("/api/v1/jobs/{job_id}")
