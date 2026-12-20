@@ -6,12 +6,14 @@ import splashIllustration from "./stitch-splash.svg";
 export function StitchSplash() {
   return (
     <section className="stitch-splash">
-      <img src={splashIllustration} alt="" />
-      <h1>DhoopDry</h1>
-      <p>Make every hour of sunlight count.</p>
-      <a className="action-link" href="#welcome">
-        Continue to onboarding <ArrowRight aria-hidden="true" />
-      </a>
+      <div className="stitch-splash-card">
+        <img src={splashIllustration} alt="" />
+        <h1>DhoopDry</h1>
+        <p>Make every hour of sunlight count.</p>
+        <a className="action-link" href="#welcome">
+          Continue to onboarding <ArrowRight aria-hidden="true" />
+        </a>
+      </div>
     </section>
   );
 }

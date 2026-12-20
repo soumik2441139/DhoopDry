@@ -21,20 +21,22 @@ direct byte comparison.
 | Analysis processing | Exported solar motif and centred status with Cancel | Pending forecast status and native Back cancel the active request | No percentage or server stages are shown because the API does not expose progress. |
 | Main drying dashboard | Summary card, compact hourly bars, two weather tiles, and stacked alternative spots | All scores and weather come from the result. Card links lead to Details, Hourly, and Compare. | Weather is omitted if the comparison has no eligible window. Sample marketing badges and secondary per-spot time ranges are omitted. |
 | Detailed recommendation | Separate summary, physical factors, evidence, and actions | Uses the same immutable forecast and returns to the dashboard or comparison | The API supplies a suitability score and evidence, so the UI omits invented per-factor scores. |
-| Drying spot comparison | Synchronized exposure ribbons with legible unknown and obstruction states | Spot selection carries to hourly and sunlight views | The reference illustration shows a fictitious building. It is omitted here to avoid implying that a real location has the illustrated geometry. |
+| Drying spot comparison | Exported cross-section, synchronized exposure ribbons, and legible unknown and obstruction states | Spot selection carries to hourly and sunlight views | The illustration is labelled as an example. Its sample exposure durations were removed. |
 | Hourly drying forecast | Solar and suitability curves, selected-hour marker, and weather tiles | Scrubbing changes displayed measurements while preserving the original best-window score | Per-series scales are labelled. Missing values produce gaps. |
 | Sunlight explorer | Dedicated solar trajectory, forecast values, and horizon evidence | Uses modelled angles and timestamps when supplied, otherwise marks trajectory unavailable | The dark architectural viewport in the reference is represented by real charts. Staging returned no trajectory in the live check. |
 | SkyScan camera | Dedicated camera or manual-measurement view | Reuses camera lifecycle, sensor calibration, review, and recovery. Leaving the view removes the preview. | Matching Android camera chrome, device orientation and physical calibration remain open. |
 | Horizon profile review | Separate profile view with existing compass and raw bearing detail | Opens the applied profile for the selected spot and returns to Shade | Physical sensor accuracy and final visual matching remain open. |
 | AI Drying Advisor | Separate prompt actions, evidence, and answer area | Sends an opted-in analysis reference only after intent. Supports fallback, errors and cancellation. | The approved live staging comparison returned no Advisor reference. Browser verification uses fixtures. |
 | Saved drying spots | Stacked spot cards with use and remove actions | Stores settings locally and restores them at the current location without a saved horizon | No coordinates, map pins, or horizon profiles are saved. One saved preset per spot type. |
-| Scientific insights | Evidence view with source and model information | Uses backend validation and exposes persisted sound and haptic preferences plus the build reference | The reference uses separate concept cards. Device feedback and final theme comparisons remain open. |
+| Scientific insights | Dark method overview and separate source and model information | Uses backend validation and exposes persisted sound and haptic preferences plus the build reference | The reference uses separate concept cards. Device feedback and final theme comparisons remain open. |
 
-The original HTML was rendered at 360, 390 and 412 CSS pixels. The local
-reference capture used the exported Tailwind stylesheet. Google’s remote font
-files were unavailable to that capture, so type and icon differences in those
-images include fallback rendering. The Android bundle packages Manrope,
-Inter, and Fira Code locally.
+The visual comparison pairs each original HTML export with its production
+Chromium capture at 360, 390 and 412 CSS pixels. The original renders use the
+export’s Tailwind configuration with local Manrope, Inter, Fira Code, and
+Material Symbols files. The app bundles the three text fonts and uses its
+existing Lucide icon library. All 15 routes fit the three test widths without
+horizontal overflow. Camera, comparison and Advisor values in the visual
+captures are synthetic. The separate staging check below used live forecasts.
 
 The approved live staging comparison used the public Bhubaneswar city centre
 and two synthetic spots. The endpoint returned 24 Open-Meteo forecast hours,
@@ -77,6 +79,11 @@ available. On the installed APK, verify hardware Back from processing, camera,
 and forecast views. Check safe areas with the keyboard open, location permission
 and accuracy, camera lifecycle after backgrounding, map tiles on mobile data,
 and actual sound and haptic feedback with each preference independently disabled.
+The browser suite exercises the hardware Back listener through a simulated
+Capacitor bridge and verifies that cancelling a comparison discards a late
+native response. It also checks independent audio and vibration calls. These
+checks cover interaction wiring. The phone check covers audible output,
+physical vibration, and the actual Android system bars.
 
 ## Previous implementation
 
