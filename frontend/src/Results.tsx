@@ -241,8 +241,9 @@ export function Results({
         <button onClick={edit}>Edit location or spots</button>
       </div>
       <p>
-        Drying suitability on a 0–1 scale. Higher scores indicate better
-        estimated conditions. Select a spot to see its hourly forecast.
+        Best-window drying suitability on a 0–1 scale. Higher scores indicate
+        better estimated conditions. These scores do not change with the hour
+        slider. Select a spot to inspect its hourly weather and sunlight.
       </p>
       <div className="flex flex-wrap gap-2">
         {d.spots.map((s) => (
@@ -252,7 +253,7 @@ export function Results({
             aria-pressed={s === spot}
             onClick={() => pick(s.spot_id)}
           >
-            {names[s.spot_id] || s.spot_id} · score{" "}
+            {names[s.spot_id] || s.spot_id} · best window{" "}
             {formatScore(s.relative_opportunity_score)}
           </button>
         ))}
@@ -277,7 +278,7 @@ export function Results({
           <h3>
             {date(new Date(times[index]).toISOString())} · {solarStatus}
           </h3>
-          {hourly && (
+          {hourly ? (
             <p>
               Hourly drying suitability ·{" "}
               <strong>{formatScore(hourly.relative_hourly_suitability)}</strong>
@@ -285,6 +286,8 @@ export function Results({
               {!hourly.radiation_data_available &&
                 " · Forecast radiation unavailable"}
             </p>
+          ) : (
+            <p>Selected hour: weather and sunlight observations. Hourly drying suitability is unavailable.</p>
           )}
           <div className="chart">
             {times.map((t, i) => {

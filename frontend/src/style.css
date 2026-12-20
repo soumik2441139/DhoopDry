@@ -303,6 +303,51 @@ input[type="range"] {
 .panel {
   overflow-wrap: anywhere;
 }
+.scan-preview {
+  position: relative;
+  width: min(100%, 520px);
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #182b38;
+  margin: 12px 0;
+}
+.scan-preview[hidden] { display: none; }
+.scan-preview video { width: 100%; height: 100%; object-fit: cover; }
+.scan-crosshair {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 4px #182b38;
+  pointer-events: none;
+}
+.scan-crosshair::after {
+  content: "+";
+  color: white;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.scan-readout {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: white;
+}
+.scan-readout span { background: #182b38da; padding: 5px 9px; border-radius: 8px; }
+.scan-confirm { display: flex; align-items: flex-start; gap: 10px; }
+.scan-confirm input { width: 22px; min-height: 22px; flex: none; }
+.scan-sample { display: flex; flex-wrap: wrap; gap: 4px; }
 summary {
   min-height: 46px;
 }

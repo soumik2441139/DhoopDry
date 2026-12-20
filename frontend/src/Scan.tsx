@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { message, scan, type S, type Point } from "./services/api";
 const cardinal = [
   { label: "North", short: "N", angle: 0 },
@@ -8,81 +8,93 @@ const cardinal = [
 ];
 const roughUncertainty = 10;
 
-function Guide() {
-  const video = useRef<HTMLVideoElement>(null),
-    canvas = useRef<HTMLCanvasElement>(null);
+function Guide({ onCapture }: { onCapture: (azimuth: number, elevation: number) => void }) {
+  const video = useRef<HTMLVideoElement>(null);
   const [note, set] = useState(""),
-    [reading, read] = useState(""),
+    [reading, read] = useState<{ heading: number | null; pitch: number | null }>({ heading: null, pitch: null }),
     [preview, show] = useState(false);
   const live = useRef(true);
   const [starting, setStarting] = useState(false);
   const stream = useRef<MediaStream | null>(null);
-  function orientation(e: DeviceOrientationEvent) {
+  const generation = useRef(0);
+  const orientation = useCallback((e: DeviceOrientationEvent) => {
+    // Only a portrait, upright phone is supported. beta is an approximate
+    // camera elevation when the rear camera is aligned with the phone body.
+    const portrait = (window.screen.orientation?.angle ?? 0) === 0 &&
+      window.matchMedia("(orientation: portrait)").matches;
     const heading =
-      (e as DeviceOrientationEvent & { webkitCompassHeading?: number })
+      portrait ? ((e as DeviceOrientationEvent & { webkitCompassHeading?: number })
         .webkitCompassHeading ??
-      (e.absolute && e.alpha != null ? (360 - e.alpha) % 360 : null);
-    read(
-      heading == null
-        ? "No compass heading. Use manual bearings."
-        : "Approximate heading " +
-            Math.round(heading) +
-            "°. Verify against true north.",
-    );
-  }
-  function stop() {
+      (e.absolute && e.alpha != null ? (360 - e.alpha) % 360 : null)) : null;
+    const pitch = portrait && e.beta != null && e.beta >= 0 && e.beta <= 180 &&
+      e.gamma != null && Math.abs(e.gamma) < 25 ? e.beta - 90 : null;
+    read({ heading, pitch });
+  }, []);
+  const stop = useCallback(() => {
+    generation.current++;
     stream.current?.getTracks().forEach((t) => t.stop());
+    stream.current = null;
+    if (video.current) video.current.srcObject = null;
     window.removeEventListener("deviceorientation", orientation);
     window.removeEventListener("deviceorientationabsolute", orientation);
-  }
+  }, [orientation]);
   useEffect(
-    () => () => {
-      live.current = false;
-      stop();
+    () => {
+      live.current = true;
+      const hide = () => {
+        if (document.hidden) {
+          stop();
+          show(false);
+          read({ heading: null, pitch: null });
+        }
+      };
+      document.addEventListener("visibilitychange", hide);
+      return () => {
+        live.current = false;
+        document.removeEventListener("visibilitychange", hide);
+        stop();
+      };
     },
-    [],
+    [stop],
   );
   async function start() {
     setStarting(true);
+    read({ heading: null, pitch: null });
+    const attempt = ++generation.current;
     set("");
     try {
       const sensor =
         window.DeviceOrientationEvent as typeof DeviceOrientationEvent & {
           requestPermission?: () => Promise<string>;
         };
-      if (
-        !sensor ||
-        (sensor.requestPermission &&
-          (await sensor.requestPermission()) !== "granted")
-      )
+      if (!sensor || (sensor.requestPermission &&
+          (await sensor.requestPermission()) !== "granted"))
         throw Error();
-      if (!live.current) return;
+      if (!live.current || attempt !== generation.current || document.hidden) {
+        if (live.current) setStarting(false);
+        return;
+      }
       window.addEventListener("deviceorientation", orientation);
       window.addEventListener("deviceorientationabsolute", orientation);
-      read("Waiting for compass. Manual entry remains available.");
     } catch {
-      read("Compass unavailable. Use manual bearings.");
+      set("Compass unavailable. Use manual bearings.");
     }
     try {
+      if (!navigator.mediaDevices?.getUserMedia) throw Error("Camera unavailable");
       const media = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "environment" },
       });
       stream.current = media;
-      if (!live.current || !video.current) {
+      if (!live.current || attempt !== generation.current || document.hidden || !video.current) {
+        media.getTracks().forEach((track) => track.stop());
         stop();
         return;
       }
       video.current.srcObject = media;
       show(true);
-      const ctx = canvas.current?.getContext("2d");
-      if (ctx) {
-        ctx.strokeStyle = "white";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(100, 90, 120, 1);
-        ctx.strokeRect(160, 70, 1, 40);
-      }
     } catch {
-      set("Preview unavailable. Enter measurements manually.");
+      stop();
+      set((old) => old + " Preview unavailable. Enter measurements manually.");
     } finally {
       if (live.current) setStarting(false);
     }
@@ -97,7 +109,7 @@ function Guide() {
             ? () => {
                 stop();
                 show(false);
-                read("");
+                read({ heading: null, pitch: null });
               }
             : start
         }
@@ -108,18 +120,17 @@ function Guide() {
             ? "Stop preview"
             : "Camera & compass"}
       </button>
-      <div className="relative max-w-sm" hidden={!preview}>
-        <video className="w-full" autoPlay playsInline muted ref={video} />
-        <canvas
-          ref={canvas}
-          width="320"
-          height="180"
-          className="absolute inset-0 w-full h-full"
-        />
+      <div className="scan-preview" hidden={!preview}>
+        <video autoPlay playsInline muted ref={video} />
+        <span className="scan-crosshair" aria-hidden="true" />
+        <div className="scan-readout" aria-live="off">
+          <span>Heading: {reading.heading == null ? "unavailable" : `${Math.round(reading.heading)}° approx.`}</span>
+          <span>Elevation: {reading.pitch == null ? "unavailable" : `${Math.round(reading.pitch)}° approx.`}</span>
+        </div>
       </div>
+      {preview && <button type="button" disabled={reading.heading == null || reading.pitch == null} onClick={() => onCapture(reading.heading!, reading.pitch!)}>Use approximate reading</button>}
       <p>
-        {note} {reading} The camera helps you aim. Enter the skyline angle
-        yourself. The preview stays on this device.
+        {note} The camera helps you aim. Hold your phone upright in portrait and align the crosshair with the obstruction’s top edge. Sensor readings may be inaccurate near metal or without compass calibration. Check true north and the angle before saving. Camera stays on this device.
       </p>
     </div>
   );
@@ -139,6 +150,9 @@ export function Scan({
     [rough, setRough] = useState(true),
     [error, fail] = useState(""),
     [busy, set] = useState(false);
+  const [sensorDraft, markSensorDraft] = useState(false);
+  const [confirmed, confirm] = useState(false);
+  const [sensorBearings, setSensorBearings] = useState<number[]>([]);
   const ctrl = useRef(new AbortController());
   useEffect(() => () => ctrl.current.abort(), []);
   const direction = cardinal.find((item) => String(item.angle) === az);
@@ -152,7 +166,7 @@ export function Scan({
       editing !== undefined ||
       samples.some((item) => item.azimuth_deg === +az));
   const blocked =
-    editing !== undefined || el !== ""
+    editing !== undefined || sensorDraft || el !== ""
       ? "Save the current direction first."
       : samples.length < 3
         ? `Save at least three directions to apply the horizon (${samples.length} saved).`
@@ -168,6 +182,7 @@ export function Scan({
           location: point,
           samples,
           measurement_uncertainty_deg: rough ? roughUncertainty : +unc,
+          orientation_calibration: sensorBearings.length > 0 ? "Approximate portrait device orientation; user reviewed bearing and angle against local reference" : "Manual true-north bearing and skyline elevation entered by user",
         },
         ctrl.current.signal,
       );
@@ -196,7 +211,14 @@ export function Scan({
           Measure how far above eye level the skyline appears.
         </figcaption>
       </figure>
-      <Guide />
+      <Guide onCapture={(heading, pitch) => {
+        a(String((Math.round(heading) + 360) % 360));
+        b(String(Math.round(pitch)));
+        setEditing(undefined);
+        markSensorDraft(true);
+        confirm(false);
+      }} />
+      {sensorDraft && <label className="scan-confirm"><input type="checkbox" checked={confirmed} onChange={(e) => confirm(e.target.checked)} /> I checked the suggested bearing against true north and corrected the skyline angle below.</label>}
       <div
         className="flex flex-wrap gap-2"
         aria-label="SkyScan directions"
@@ -216,6 +238,8 @@ export function Scan({
                 a(String(item.angle));
                 b(saved ? String(saved.elevation_deg) : "");
                 setEditing(saved?.azimuth_deg);
+                markSensorDraft(saved !== undefined && sensorBearings.includes(saved.azimuth_deg));
+                confirm(false);
               }}
             >
               {item.short}
@@ -251,7 +275,7 @@ export function Scan({
       </div>
       <button
         type="button"
-        disabled={!canSave}
+        disabled={!canSave || (sensorDraft && !confirmed)}
         onClick={() => {
           update([
             ...samples.filter(
@@ -259,7 +283,13 @@ export function Scan({
             ),
             { azimuth_deg: +az, elevation_deg: +el },
           ]);
+          setSensorBearings((current) => [
+            ...current.filter((bearing) => bearing !== +az && bearing !== editing),
+            ...(sensorDraft ? [+az] : []),
+          ]);
           setEditing(undefined);
+          markSensorDraft(false);
+          confirm(false);
           a(String((+az + 90) % 360));
           b("");
         }}
@@ -268,23 +298,33 @@ export function Scan({
       </button>
       {samples.length > 0 && (
         <p>
-          Select a saved measurement to correct it, then save the direction
-          again.
+          Measured directions: {samples.map((s) => `${s.azimuth_deg}°`).join(", ")}.
+          Other directions have not been measured. Select a sample to edit or discard it.
         </p>
       )}
       <div className="flex flex-wrap gap-2 my-3">
         {samples.map((s) => (
-          <button
-            type="button"
-            key={s.azimuth_deg}
-            onClick={() => {
+          <div key={s.azimuth_deg} className="scan-sample">
+            <button type="button" onClick={() => {
               a(String(s.azimuth_deg));
               b(String(s.elevation_deg));
               setEditing(s.azimuth_deg);
-            }}
-          >
-            {s.azimuth_deg}° → {s.elevation_deg}° · Edit
-          </button>
+              markSensorDraft(sensorBearings.includes(s.azimuth_deg));
+              confirm(false);
+            }}>
+              {s.azimuth_deg}° → {s.elevation_deg}° · Edit
+            </button>
+            <button type="button" aria-label={`Discard ${s.azimuth_deg}° measurement`} onClick={() => {
+              update((current) => current.filter((item) => item.azimuth_deg !== s.azimuth_deg));
+              setSensorBearings((current) => current.filter((bearing) => bearing !== s.azimuth_deg));
+              if (editing === s.azimuth_deg) {
+                setEditing(undefined);
+                markSensorDraft(false);
+                confirm(false);
+                b("");
+              }
+            }}>Discard</button>
+          </div>
         ))}
       </div>
       <label>
