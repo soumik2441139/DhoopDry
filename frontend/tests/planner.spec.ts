@@ -18,12 +18,17 @@ test("manual location and comparison", async ({ page }) => {
     .getByLabel("Choose a city", { exact: true })
     .selectOption("Coordinates");
   await page.getByLabel("Latitude").fill("22");
+  await page.getByText("Spot names and rain shelter").click();
+  await page.getByLabel("Name for Rooftop").fill("Upper roof");
+  await page.getByLabel("Rain shelter at Rooftop").check();
   await page.route("**/compare", (r) => {
-    expect(r.request().postDataJSON().location.latitude).toBe(22);
+    const body = r.request().postDataJSON();
+    expect(body.location.latitude).toBe(22);
+    expect(body.spots[0]).toMatchObject({ name: "Upper roof", overhead_obstruction: "rain shelter" });
     return r.fulfill({ json: sample("comparison_success") });
   });
   await action(page).click();
-  await expect(page.locator("h1")).toHaveText("Rooftop");
+  await expect(page.locator("h1")).toHaveText("Upper roof");
   await page.getByRole("button", { name: /Balcony/ }).click();
   await expect(page.getByRole("slider")).toBeVisible();
   await page.getByText("Edit location or spots").click();
@@ -34,6 +39,104 @@ test("geolocation granted", async ({ context, page }) => {
   await context.setGeolocation({ latitude: 12, longitude: 77 });
   await page.getByRole("button", { name: "Locate me" }).click();
   await expect(page.getByLabel("Latitude")).toHaveValue("12.000000");
+});
+function partialHorizon() {
+  const original = sample("skyscan_profile").horizon;
+  const profile = {
+    ...original,
+    model_version: "horizon-autoshadow-1",
+    geometry_provenance: { ...original.geometry_provenance, source: "Synthetic test", classification: "synthetic_fixture" },
+    resolution_deg: 90,
+    sky_view_factor: null,
+    samples: [{ azimuth_deg: 0, elevation_deg: -2 }],
+  };
+  const rays = [0, 90, 180, 270].map((azimuth) => ({
+    azimuth_deg: azimuth,
+    elevation_deg: azimuth ? null : -2,
+    building_deg: azimuth ? null : -2,
+    terrain_deg: null,
+    skyscan_deg: null,
+    used_sources: azimuth ? [] : ["buildings"],
+    uncertainty_deg: null,
+    missing: azimuth ? ["Building heights unknown"] : [],
+    building_height_evidence: [],
+  }));
+  return { profile, rays };
+}
+
+test("AutoShadow uses the matching spot and preserves unknown bearings", async ({ page }) => {
+  const evidence = partialHorizon();
+  await page.route("**/horizon/evidence", (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({ geometry_source: "building", observer_height_m: 12 });
+    return route.fulfill({ json: evidence });
+  });
+  await page.route("**/compare", (route) => {
+    const [roof, balcony] = route.request().postDataJSON().spots;
+    expect(roof.horizon_profile).toEqual(evidence.profile);
+    expect(balcony.horizon_profile).toBeUndefined();
+    return route.fulfill({ json: sample("comparison_success") });
+  });
+  await page.getByText(/AutoShadow · Check/).click();
+  await page.getByRole("button", { name: "Check automatic shade for Rooftop" }).click();
+  await expect(page.getByText(/1 of 4 directions supported/)).toBeVisible();
+  await page.getByText("Inspect a direction").click();
+  await page.getByRole("combobox", { name: /Compass bearing/ }).selectOption("90");
+  await expect(page.getByText("Obstruction angle unknown")).toBeVisible();
+  await action(page).click();
+  await page.getByText("Sun position and local horizon").click();
+  await expect(page.getByText(/1 of 4 directions supported/)).toBeVisible();
+  await expect(page.getByText(/Solar trajectory is unavailable/)).toBeVisible();
+  if (process.env.SCREEN_DIR) {
+    await page.screenshot({ path: process.env.SCREEN_DIR + "/results-fixture.png", fullPage: true });
+  }
+});
+
+test("AutoShadow errors leave planning usable and height changes clear evidence", async ({ page }) => {
+  let calls = 0;
+  await page.route("**/horizon/evidence", (route) => {
+    calls += 1;
+    return calls === 1
+      ? route.fulfill({ status: 503, json: { message: "Building catalog unavailable" } })
+      : route.fulfill({ json: partialHorizon() });
+  });
+  await page.route("**/compare", (route) => {
+    expect(route.request().postDataJSON().spots[0].horizon_profile).toBeUndefined();
+    return route.fulfill({ json: sample("comparison_success") });
+  });
+  await page.getByText(/AutoShadow · Check/).click();
+  const check = page.getByRole("button", { name: "Check automatic shade for Rooftop" });
+  await check.click();
+  await expect(page.getByRole("alert")).toContainText("Building catalog unavailable");
+  await expect(action(page)).toBeEnabled();
+  await check.click();
+  await expect(page.getByText(/1 of 4 directions supported/)).toBeVisible();
+  await page.getByText(/Spot heights above ground/).click();
+  await page.getByRole("spinbutton", { name: "Rooftop" }).fill("14");
+  await expect(page.getByText(/1 of 4 directions supported/)).toHaveCount(0);
+  await action(page).click();
+  await expect(page.getByText("Compare spots")).toBeVisible();
+});
+
+test("a late AutoShadow response cannot apply after a city change", async ({ page }) => {
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/horizon/evidence", async (route) => {
+    await pending;
+    await route.fulfill({ json: partialHorizon() }).catch(() => {});
+  });
+  await page.route("**/compare", (route) => {
+    expect(route.request().postDataJSON().spots[0].horizon_profile).toBeUndefined();
+    return route.fulfill({ json: sample("comparison_success") });
+  });
+  await page.getByText(/AutoShadow · Check/).click();
+  const request = page.waitForRequest("**/horizon/evidence");
+  await page.getByRole("button", { name: "Check automatic shade for Rooftop" }).click();
+  await request;
+  await page.getByLabel("Choose a city", { exact: true }).selectOption("Delhi");
+  release();
+  await expect(page.getByText(/Checking surroundings for Rooftop/)).toHaveCount(0);
+  await action(page).click();
+  await expect(page.getByText("Compare spots")).toBeVisible();
 });
 test("scrubbing the hourly suitability leaves the best-window score stable", async ({
   page,
@@ -47,7 +150,7 @@ test("scrubbing the hourly suitability leaves the best-window score stable", asy
   await page.getByRole("slider").press("End");
   await expect(hourly).toContainText("0.85");
   await expect(
-    page.getByRole("button", { name: /Rooftop · score/ }),
+    page.getByRole("button", { name: /Rooftop · best window/ }),
   ).toContainText("0.80");
   await expect(page.locator("h1")).toHaveText("Rooftop");
 });
@@ -255,12 +358,18 @@ test("camera assisted sample requires review and can be discarded", async ({ pag
     });
   });
   await page.getByRole("button", { name: "Camera & compass" }).click();
+  const capture = page.getByRole("button", { name: "Use approximate reading" });
+  await expect(capture).toBeDisabled();
+  await capture.scrollIntoViewIfNeeded();
   await page.evaluate(() => {
-    const event = new Event("deviceorientationabsolute");
-    Object.assign(event, { absolute: true, alpha: 310, beta: 102, gamma: 0 });
-    window.dispatchEvent(event);
+    const send = () => window.dispatchEvent(Object.assign(new Event("deviceorientationabsolute"), {
+      absolute: true, alpha: 310, beta: 102, gamma: 0,
+    }));
+    const sensor = window.setInterval(send, 50);
+    window.setTimeout(() => window.clearInterval(sensor), 3000);
   });
-  await page.getByRole("button", { name: "Use approximate reading" }).click();
+  await expect(capture).toBeEnabled();
+  await capture.click();
   await expect(page.getByLabel("Direction °")).toHaveValue("50");
   await expect(page.getByLabel("Elevation °")).toHaveValue("12");
   await expect(page.getByRole("button", { name: "Save direction" })).toBeDisabled();
@@ -268,6 +377,11 @@ test("camera assisted sample requires review and can be discarded", async ({ pag
   await page.getByRole("button", { name: "Save direction" }).click();
   await expect(page.getByText(/Measured directions: 50°/)).toBeVisible();
   await page.getByRole("button", { name: "Discard 50° measurement" }).click();
+  await expect(page.getByText(/Measured directions: 50°/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo last measurement change" }).click();
+  await expect(page.getByText(/Measured directions: 50°/)).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Clear scan" }).click();
   await expect(page.getByText(/Measured directions: 50°/)).toHaveCount(0);
   await page.route(/\/skyscan\/profile\?preserve_gaps=true$/, (route) => {
     const body = route.request().postDataJSON();
@@ -302,6 +416,14 @@ test("mobile journey", async ({ page }) => {
   await action(page).click();
   await expect(page.getByText("Compare spots")).toBeVisible();
   await fits();
+});
+test("planner fits narrow phones through desktop widths", async ({ page }) => {
+  await page.getByText(/AutoShadow · Check/).click();
+  for (const width of [320, 360, 390, 430, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await expect(action(page)).toBeVisible();
+  }
 });
 test("validation with no published evidence", async ({ page }) => {
   await page.route("**/validation/summary", (r) =>
@@ -347,12 +469,18 @@ if (process.env.LIVE_API)
   });
 
 test("changing cities cancels a pending comparison", async ({ page }) => {
-  await page.route("**/compare", () => {});
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/compare", async (route) => {
+    await pending;
+    await route.abort().catch(() => {});
+  });
   const request = page.waitForRequest("**/compare");
   await action(page).click();
   await request;
   await expect(page.getByRole("status")).toContainText("Checking sunlight");
   await page.getByRole("combobox").selectOption("Mumbai");
+  release();
   await expect(action(page)).toBeEnabled();
   await expect(page.getByRole("status")).toHaveCount(0);
 });

@@ -1,5 +1,25 @@
 # Frontend handoff · Sagnik → Soumik
 
+## Per-spot shade evidence and SkyScan review
+
+- `src/main.tsx` sends the selected WGS84 pin and clothesline height above local ground to `POST /api/v1/horizon/evidence`. The request uses the documented 150 m radius and 5° bearings. It includes raw bearings from a compatible sparse SkyScan profile. Legacy interpolated SkyScan profiles remain usable by themselves. Changing a pin, height or SkyScan profile clears that spot's automatic evidence. Requests tied to an older configuration are aborted.
+- `src/Geometry.tsx` presents the diagnostic grid, source, missing inputs, height evidence and reported uncertainty. Supported negatives and zeroes remain numeric. Unknown bearings stay unknown. `src/Map.tsx` shows directional guides when the corresponding spot is selected in the pin picker. Their fixed screen-map scale represents bearing only. The actual profile is submitted intact to `/compare` when it has supported samples. Requests without usable geometry retain the manual or weather-only path.
+- `src/Results.tsx` matches hourly backend values by timestamp. The forecast exposes visibility and received direct and diffuse radiation separately from the best-window suitability. The solar-position timestamp refers to the engine's evaluation instant. The response does not expose the corresponding azimuth or elevation.
+- `src/Scan.tsx` uses the rear camera during an explicitly started preview. In upright portrait it projects the negative device z axis using the browser's Z-X-Y angles. It needs absolute heading or the browser compass estimate, two recent readings within 8° bearing and 5° elevation, and a user check against true north. The 1.5 s freshness limit and angle thresholds are UI heuristics. Landscape, unavailable sensors and held-flat devices fall back to manual input. Clear prompts before discarding directions, and one undo restores samples with their original sensor provenance. Frames remain local. Closing or hiding the view releases its camera and invalidates late permission responses.
+- Spot height uses above-ground metres, never a guessed conversion from floor number or DSM surface. The optional rain shelter setting uses the backend's existing rain adjustment. The user can measure the shelter's shade through SkyScan.
+
+### Backend and device dependencies
+
+| Feature | Needed evidence or contract | Current behavior |
+| --- | --- | --- |
+| Solar trajectory | Per-spot backend azimuth and elevation with forecast and solar-position timestamps | Hourly sunlight status, radiation and horizon angle; trajectory marked unavailable |
+| Building map and 2.5D | Bounded WGS84 Polygon and MultiPolygon features, identities, host relationships, height and base datum, height classification and attribution | Directional guides derived from `/horizon/evidence` |
+| Balcony facing and floor conversion | Backend interpretation of facing, and a documented floor-height model and vertical reference | Confirmed map pin, editable above-ground height, manual skyline and rain shelter |
+| Real AutoShadow | Approved building catalog with usable heights and consistent observer/base elevations | December 20 public staging returned `missing_geometry` for Delhi and Bhubaneswar. Choose SkyScan or weather-only comparison. |
+| Calibrated AR | Physical Android and iPhone validation, compass quality, true-north reference and camera calibration | Approximate upright portrait suggestion and manual entry |
+
+The [backend handoff](../docs/handoff/AUTOSHADOW_BACKEND_HANDOFF.md) records a Bhubaneswar bounded Overture sample with 205 footprints and zero usable source heights, plus bounded OpenStreetMap extracts with the same limitation. Overture's optional height and building-part fields and OSM tags can support an approved catalog when populated. Google Open Buildings 2.5D Temporal provides annual 2016–2023 modeled presence and height rasters over South Asia at 4 m effective resolution under CC BY 4.0 or ODbL. A repeatable neighborhood evaluation would need coverage checks, footprint alignment and independent height comparisons. [Overture buildings](https://docs.overturemaps.org/guides/buildings/) · [OSM height tag](https://wiki.openstreetmap.org/wiki/Height) · [Google Open Buildings Temporal](https://sites.research.google/gr/open-buildings/temporal/)
+
 Review the sagnik branch against integration/dhoopdry. Changes are confined to frontend/. Keep the frozen OpenAPI 1.0.0 contract. The backend on main or sagnik alone is a Phase 0 stub.
 
 ## Run locally

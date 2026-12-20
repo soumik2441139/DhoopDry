@@ -7,29 +7,92 @@ const cardinal = [
   { label: "West", short: "W", angle: 270 },
 ];
 const roughUncertainty = 10;
+const staleAfterMs = 1500;
+type Reading = { heading: number | null; pitch: number | null };
+const emptyReading: Reading = { heading: null, pitch: null };
 
-function Guide({ onCapture }: { onCapture: (azimuth: number, elevation: number) => void }) {
+function Guide({
+  onCapture,
+}: {
+  onCapture: (azimuth: number, elevation: number) => void;
+}) {
   const video = useRef<HTMLVideoElement>(null);
   const [note, set] = useState(""),
-    [reading, read] = useState<{ heading: number | null; pitch: number | null }>({ heading: null, pitch: null }),
+    [reading, read] = useState<Reading>(emptyReading),
     [preview, show] = useState(false);
   const live = useRef(true);
   const [starting, setStarting] = useState(false);
   const stream = useRef<MediaStream | null>(null);
   const generation = useRef(0);
-  const orientation = useCallback((e: DeviceOrientationEvent) => {
-    // Only a portrait, upright phone is supported. beta is an approximate
-    // camera elevation when the rear camera is aligned with the phone body.
-    const portrait = (window.screen.orientation?.angle ?? 0) === 0 &&
-      window.matchMedia("(orientation: portrait)").matches;
-    const heading =
-      portrait ? ((e as DeviceOrientationEvent & { webkitCompassHeading?: number })
-        .webkitCompassHeading ??
-      (e.absolute && e.alpha != null ? (360 - e.alpha) % 360 : null)) : null;
-    const pitch = portrait && e.beta != null && e.beta >= 0 && e.beta <= 180 &&
-      e.gamma != null && Math.abs(e.gamma) < 25 ? e.beta - 90 : null;
-    read({ heading, pitch });
+  const previous = useRef<{
+    heading: number;
+    pitch: number;
+    time: number;
+  } | null>(null);
+  const expiration = useRef<number | undefined>(undefined);
+  const clearReading = useCallback(() => {
+    window.clearTimeout(expiration.current);
+    previous.current = null;
+    read(emptyReading);
   }, []);
+  const orientation = useCallback(
+    (e: DeviceOrientationEvent) => {
+      // Project the rear camera's negative device z axis using the W3C Z-X-Y
+      // rotation into east, north and up. Capture remains limited to upright portrait.
+      const portrait =
+        (window.screen.orientation?.angle ?? 0) === 0 &&
+        window.matchMedia("(orientation: portrait)").matches;
+      if (
+        !portrait ||
+        e.beta == null ||
+        e.gamma == null ||
+        !Number.isFinite(e.beta) ||
+        !Number.isFinite(e.gamma) ||
+        e.beta < 0 ||
+        e.beta > 180 ||
+        Math.abs(e.gamma) >= 25
+      )
+        return clearReading();
+      const radians = Math.PI / 180;
+      const beta = e.beta * radians;
+      const gamma = e.gamma * radians;
+      const north = Math.sin(beta) * Math.cos(gamma);
+      const east = -Math.sin(gamma);
+      if (Math.hypot(north, east) < 0.15) return clearReading();
+      const compass = (
+        e as DeviceOrientationEvent & { webkitCompassHeading?: number }
+      ).webkitCompassHeading;
+      const base =
+        compass != null &&
+        Number.isFinite(compass) &&
+        compass >= 0 &&
+        compass <= 360
+          ? compass
+          : e.absolute && e.alpha != null && Number.isFinite(e.alpha)
+            ? -e.alpha
+            : null;
+      if (base == null) return clearReading();
+      const heading = (base + Math.atan2(east, north) / radians + 360) % 360;
+      const pitch = Math.asin(-Math.cos(beta) * Math.cos(gamma)) / radians;
+      const time = performance.now();
+      const last = previous.current;
+      previous.current = { heading, pitch, time };
+      const headingChange = last
+        ? Math.abs(((heading - last.heading + 540) % 360) - 180)
+        : Infinity;
+      read(
+        last &&
+          time - last.time <= staleAfterMs &&
+          headingChange <= 8 &&
+          Math.abs(pitch - last.pitch) <= 5
+          ? { heading, pitch }
+          : emptyReading,
+      );
+      window.clearTimeout(expiration.current);
+      expiration.current = window.setTimeout(clearReading, staleAfterMs);
+    },
+    [clearReading],
+  );
   const stop = useCallback(() => {
     generation.current++;
     stream.current?.getTracks().forEach((t) => t.stop());
@@ -37,29 +100,32 @@ function Guide({ onCapture }: { onCapture: (azimuth: number, elevation: number) 
     if (video.current) video.current.srcObject = null;
     window.removeEventListener("deviceorientation", orientation);
     window.removeEventListener("deviceorientationabsolute", orientation);
+    window.clearTimeout(expiration.current);
   }, [orientation]);
-  useEffect(
-    () => {
-      live.current = true;
-      const hide = () => {
-        if (document.hidden) {
-          stop();
-          show(false);
-          read({ heading: null, pitch: null });
-        }
-      };
-      document.addEventListener("visibilitychange", hide);
-      return () => {
-        live.current = false;
-        document.removeEventListener("visibilitychange", hide);
+  useEffect(() => {
+    live.current = true;
+    const hide = () => {
+      if (document.hidden) {
         stop();
-      };
-    },
-    [stop],
-  );
+        show(false);
+        setStarting(false);
+        clearReading();
+      }
+    };
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("resize", clearReading);
+    window.screen.orientation?.addEventListener("change", clearReading);
+    return () => {
+      live.current = false;
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("resize", clearReading);
+      window.screen.orientation?.removeEventListener("change", clearReading);
+      stop();
+    };
+  }, [stop, clearReading]);
   async function start() {
     setStarting(true);
-    read({ heading: null, pitch: null });
+    clearReading();
     const attempt = ++generation.current;
     set("");
     try {
@@ -67,36 +133,51 @@ function Guide({ onCapture }: { onCapture: (azimuth: number, elevation: number) 
         window.DeviceOrientationEvent as typeof DeviceOrientationEvent & {
           requestPermission?: () => Promise<string>;
         };
-      if (!sensor || (sensor.requestPermission &&
-          (await sensor.requestPermission()) !== "granted"))
+      if (
+        !sensor ||
+        (sensor.requestPermission &&
+          (await sensor.requestPermission()) !== "granted")
+      )
         throw Error();
       if (!live.current || attempt !== generation.current || document.hidden) {
-        if (live.current) setStarting(false);
         return;
       }
       window.addEventListener("deviceorientation", orientation);
       window.addEventListener("deviceorientationabsolute", orientation);
     } catch {
-      set("Compass unavailable. Use manual bearings.");
+      if (live.current && attempt === generation.current)
+        set("Compass unavailable. Use manual bearings.");
     }
+    if (!live.current || attempt !== generation.current || document.hidden)
+      return;
     try {
-      if (!navigator.mediaDevices?.getUserMedia) throw Error("Camera unavailable");
+      if (!navigator.mediaDevices?.getUserMedia)
+        throw Error("Camera unavailable");
       const media = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "environment" },
       });
-      stream.current = media;
-      if (!live.current || attempt !== generation.current || document.hidden || !video.current) {
+      if (
+        !live.current ||
+        attempt !== generation.current ||
+        document.hidden ||
+        !video.current
+      ) {
         media.getTracks().forEach((track) => track.stop());
-        stop();
         return;
       }
+      stream.current = media;
       video.current.srcObject = media;
       show(true);
     } catch {
-      stop();
-      set((old) => old + " Preview unavailable. Enter measurements manually.");
+      if (live.current && attempt === generation.current) {
+        stop();
+        setStarting(false);
+        set(
+          (old) => old + " Preview unavailable. Enter measurements manually.",
+        );
+      }
     } finally {
-      if (live.current) setStarting(false);
+      if (live.current && attempt === generation.current) setStarting(false);
     }
   }
   return (
@@ -109,7 +190,7 @@ function Guide({ onCapture }: { onCapture: (azimuth: number, elevation: number) 
             ? () => {
                 stop();
                 show(false);
-                read({ heading: null, pitch: null });
+                clearReading();
               }
             : start
         }
@@ -124,13 +205,42 @@ function Guide({ onCapture }: { onCapture: (azimuth: number, elevation: number) 
         <video autoPlay playsInline muted ref={video} />
         <span className="scan-crosshair" aria-hidden="true" />
         <div className="scan-readout" aria-live="off">
-          <span>Heading: {reading.heading == null ? "unavailable" : `${Math.round(reading.heading)}° approx.`}</span>
-          <span>Elevation: {reading.pitch == null ? "unavailable" : `${Math.round(reading.pitch)}° approx.`}</span>
+          <span>
+            Heading:{" "}
+            {reading.heading == null
+              ? "unavailable"
+              : `${Math.round(reading.heading)}° approx.`}
+          </span>
+          <span>
+            Elevation:{" "}
+            {reading.pitch == null
+              ? "unavailable"
+              : `${Math.round(reading.pitch)}° approx.`}
+          </span>
         </div>
       </div>
-      {preview && <button type="button" disabled={reading.heading == null || reading.pitch == null} onClick={() => onCapture(reading.heading!, reading.pitch!)}>Use approximate reading</button>}
+      {preview && (
+        <button
+          type="button"
+          disabled={reading.heading == null || reading.pitch == null}
+          onClick={() => {
+            if (
+              reading.heading != null &&
+              reading.pitch != null &&
+              previous.current &&
+              performance.now() - previous.current.time < staleAfterMs
+            )
+              onCapture(reading.heading, reading.pitch);
+          }}
+        >
+          Use approximate reading
+        </button>
+      )}
       <p>
-        {note} The camera helps you aim. Hold your phone upright in portrait and align the crosshair with the obstruction’s top edge. Sensor readings may be inaccurate near metal or without compass calibration. Check true north and the angle before saving. Camera stays on this device.
+        {note} The camera helps you aim. Hold your phone upright in portrait and
+        align the crosshair with the obstruction’s top edge. Sensor readings may
+        be inaccurate near metal or without compass calibration. Check true
+        north and the angle before saving. Camera stays on this device.
       </p>
     </div>
   );
@@ -153,9 +263,25 @@ export function Scan({
   const [sensorDraft, markSensorDraft] = useState(false);
   const [confirmed, confirm] = useState(false);
   const [sensorBearings, setSensorBearings] = useState<number[]>([]);
+  const [undo, setUndo] = useState<{
+    samples: typeof samples;
+    bearings: number[];
+  }>();
   const ctrl = useRef(new AbortController());
   useEffect(() => () => ctrl.current.abort(), []);
   const direction = cardinal.find((item) => String(item.angle) === az);
+  const replacing = samples.some(
+    (sample) => sample.azimuth_deg === +az && sample.azimuth_deg !== editing,
+  );
+  function remember() {
+    setUndo({ samples, bearings: sensorBearings });
+  }
+  function discardDraft() {
+    setEditing(undefined);
+    markSensorDraft(false);
+    confirm(false);
+    b("");
+  }
   const canSave =
     az !== "" &&
     el !== "" &&
@@ -182,15 +308,18 @@ export function Scan({
           location: point,
           samples,
           measurement_uncertainty_deg: rough ? roughUncertainty : +unc,
-          orientation_calibration: sensorBearings.length > 0 ? "Approximate portrait device orientation; user reviewed bearing and angle against local reference" : "Manual true-north bearing and skyline elevation entered by user",
+          orientation_calibration:
+            sensorBearings.length > 0
+              ? "Approximate portrait device orientation; user reviewed bearing and angle against local reference"
+              : "Manual true-north bearing and skyline elevation entered by user",
         },
         ctrl.current.signal,
       );
       if (!ctrl.current.signal.aborted) save(profile);
     } catch (e) {
-      fail(message(e));
+      if (!ctrl.current.signal.aborted) fail(message(e));
     } finally {
-      set(false);
+      if (!ctrl.current.signal.aborted) set(false);
     }
   }
   return (
@@ -211,14 +340,26 @@ export function Scan({
           Measure how far above eye level the skyline appears.
         </figcaption>
       </figure>
-      <Guide onCapture={(heading, pitch) => {
-        a(String((Math.round(heading) + 360) % 360));
-        b(String(Math.round(pitch)));
-        setEditing(undefined);
-        markSensorDraft(true);
-        confirm(false);
-      }} />
-      {sensorDraft && <label className="scan-confirm"><input type="checkbox" checked={confirmed} onChange={(e) => confirm(e.target.checked)} /> I checked the suggested bearing against true north and corrected the skyline angle below.</label>}
+      <Guide
+        onCapture={(heading, pitch) => {
+          a(String((Math.round(heading) + 360) % 360));
+          b(String(Math.round(pitch)));
+          setEditing(undefined);
+          markSensorDraft(true);
+          confirm(false);
+        }}
+      />
+      {sensorDraft && (
+        <label className="scan-confirm">
+          <input
+            type="checkbox"
+            checked={confirmed}
+            onChange={(e) => confirm(e.target.checked)}
+          />{" "}
+          I checked the suggested bearing against true north and corrected the
+          skyline angle below.
+        </label>
+      )}
       <div
         className="flex flex-wrap gap-2"
         aria-label="SkyScan directions"
@@ -238,7 +379,10 @@ export function Scan({
                 a(String(item.angle));
                 b(saved ? String(saved.elevation_deg) : "");
                 setEditing(saved?.azimuth_deg);
-                markSensorDraft(saved !== undefined && sensorBearings.includes(saved.azimuth_deg));
+                markSensorDraft(
+                  saved !== undefined &&
+                    sensorBearings.includes(saved.azimuth_deg),
+                );
                 confirm(false);
               }}
             >
@@ -277,6 +421,7 @@ export function Scan({
         type="button"
         disabled={!canSave || (sensorDraft && !confirmed)}
         onClick={() => {
+          remember();
           update([
             ...samples.filter(
               (s) => s.azimuth_deg !== +az && s.azimuth_deg !== editing,
@@ -284,48 +429,136 @@ export function Scan({
             { azimuth_deg: +az, elevation_deg: +el },
           ]);
           setSensorBearings((current) => [
-            ...current.filter((bearing) => bearing !== +az && bearing !== editing),
+            ...current.filter(
+              (bearing) => bearing !== +az && bearing !== editing,
+            ),
             ...(sensorDraft ? [+az] : []),
           ]);
-          setEditing(undefined);
-          markSensorDraft(false);
-          confirm(false);
+          discardDraft();
           a(String((+az + 90) % 360));
-          b("");
         }}
       >
-        {editing === undefined ? "Save direction" : "Save correction"}
+        {replacing
+          ? "Replace saved direction"
+          : editing === undefined
+            ? "Save direction"
+            : "Save correction"}
       </button>
       {samples.length > 0 && (
-        <p>
-          Measured directions: {samples.map((s) => `${s.azimuth_deg}°`).join(", ")}.
-          Other directions have not been measured. Select a sample to edit or discard it.
-        </p>
+        <>
+          <svg
+            className="scan-compass"
+            viewBox="0 0 120 120"
+            role="img"
+            aria-label="Compass showing saved measurement bearings as dots"
+          >
+            <circle
+              cx="60"
+              cy="60"
+              r="40"
+              fill="none"
+              stroke="currentColor"
+              opacity="0.4"
+            />
+            <text x="60" y="13">
+              N
+            </text>
+            <text x="109" y="64">
+              E
+            </text>
+            <text x="60" y="115">
+              S
+            </text>
+            <text x="11" y="64">
+              W
+            </text>
+            {samples.map((sample) => {
+              const angle = (sample.azimuth_deg * Math.PI) / 180;
+              return (
+                <circle
+                  key={sample.azimuth_deg}
+                  cx={60 + 40 * Math.sin(angle)}
+                  cy={60 - 40 * Math.cos(angle)}
+                  r={sample.azimuth_deg === editing ? 5 : 3}
+                  fill="#21665c"
+                />
+              );
+            })}
+          </svg>
+          <p>
+            Measured directions:{" "}
+            {samples.map((s) => `${s.azimuth_deg}°`).join(", ")}. Other
+            directions have not been measured. Select a sample to edit or
+            discard it.
+          </p>
+        </>
       )}
       <div className="flex flex-wrap gap-2 my-3">
         {samples.map((s) => (
           <div key={s.azimuth_deg} className="scan-sample">
-            <button type="button" onClick={() => {
-              a(String(s.azimuth_deg));
-              b(String(s.elevation_deg));
-              setEditing(s.azimuth_deg);
-              markSensorDraft(sensorBearings.includes(s.azimuth_deg));
-              confirm(false);
-            }}>
+            <button
+              type="button"
+              onClick={() => {
+                a(String(s.azimuth_deg));
+                b(String(s.elevation_deg));
+                setEditing(s.azimuth_deg);
+                markSensorDraft(sensorBearings.includes(s.azimuth_deg));
+                confirm(false);
+              }}
+            >
               {s.azimuth_deg}° → {s.elevation_deg}° · Edit
             </button>
-            <button type="button" aria-label={`Discard ${s.azimuth_deg}° measurement`} onClick={() => {
-              update((current) => current.filter((item) => item.azimuth_deg !== s.azimuth_deg));
-              setSensorBearings((current) => current.filter((bearing) => bearing !== s.azimuth_deg));
-              if (editing === s.azimuth_deg) {
-                setEditing(undefined);
-                markSensorDraft(false);
-                confirm(false);
-                b("");
-              }
-            }}>Discard</button>
+            <button
+              type="button"
+              aria-label={`Discard ${s.azimuth_deg}° measurement`}
+              onClick={() => {
+                remember();
+                update((current) =>
+                  current.filter((item) => item.azimuth_deg !== s.azimuth_deg),
+                );
+                setSensorBearings((current) =>
+                  current.filter((bearing) => bearing !== s.azimuth_deg),
+                );
+                if (editing === s.azimuth_deg) {
+                  discardDraft();
+                }
+              }}
+            >
+              Discard
+            </button>
           </div>
         ))}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {undo && (
+          <button
+            type="button"
+            onClick={() => {
+              update(undo.samples);
+              setSensorBearings(undo.bearings);
+              setUndo(undefined);
+              discardDraft();
+            }}
+          >
+            Undo last measurement change
+          </button>
+        )}
+        {samples.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!window.confirm("Clear all saved directions in this scan?"))
+                return;
+              remember();
+              update([]);
+              setSensorBearings([]);
+              discardDraft();
+              a("0");
+            }}
+          >
+            Clear scan
+          </button>
+        )}
       </div>
       <label>
         How closely did you estimate?

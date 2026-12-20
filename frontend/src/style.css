@@ -225,6 +225,23 @@ h3 {
   margin-top: 16px;
   font-size: 18px;
 }
+.geometry-spot {
+  border-top: 1px solid #dce4e9;
+  padding-block: 0.75rem;
+}
+.horizon-chart {
+  display: block;
+  width: 100%;
+  max-width: 34rem;
+  font-size: 10px;
+  fill: currentColor;
+}
+.scan-compass {
+  width: 7.5rem;
+  font-size: 11px;
+  text-anchor: middle;
+  fill: currentColor;
+}
 .chart {
   display: flex;
   align-items: end;

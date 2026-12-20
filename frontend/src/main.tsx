@@ -1,7 +1,10 @@
-import { Scan } from "./Scan";
 import { lazy, Suspense } from "react";
 import { Results, Method, RecommendationSummary } from "./Results";
+import { Geometry } from "./Geometry";
 const SpotMap = lazy(() => import("./Map"));
+const Scan = lazy(() =>
+  import("./Scan").then((module) => ({ default: module.Scan })),
+);
 import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -50,6 +53,11 @@ function App() {
   const [profiles, apply] = useState<Record<string, S["SkyScanProfile"]>>({}),
     [scanning, focus] = useState("");
   const [deadline, setDeadline] = useState("");
+  const [spotNames, rename] = useState<Record<string, string>>({});
+  const [sheltered, setSheltered] = useState<Record<string, boolean>>({});
+  const [evidence, setEvidence] = useState<
+    Record<string, S["HorizonEvidence"] | undefined>
+  >({});
   const active = useRef<AbortController | null>(null);
   const location: Point = {
     latitude: Number(coords[0]),
@@ -67,6 +75,7 @@ function App() {
   function move(name: string, p: string[]) {
     reset();
     apply({});
+    setEvidence({});
     focus("");
     pin({});
     aim("");
@@ -110,6 +119,10 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [busy]);
   const chosen = spots.filter((s) => ids.includes(s.id));
+  const names = Object.fromEntries(
+    chosen.map((s) => [s.id, spotNames[s.id]?.trim() || s.name]),
+  );
+  const mappedEvidence = evidence[target];
   async function run(submittedDeadline: string) {
     reset();
     focus("");
@@ -129,16 +142,21 @@ function App() {
           desired_deadline: deadlineDate?.toISOString(),
           spots: chosen.map((s) => ({
             spot_id: s.id,
-            name: s.name,
+            name: names[s.id],
             type: s.type,
             location: pins[s.id] || location,
             observer_height_m: Number(heights[s.id]),
-            horizon_profile: profiles[s.id]?.horizon,
+            overhead_obstruction: sheltered[s.id] ? "rain shelter" : undefined,
+            horizon_profile: evidence[s.id]?.profile.samples.length
+              ? evidence[s.id]?.profile
+              : profiles[s.id]?.horizon,
             geometry_assumptions: [
               "Height above ground from planner settings",
-              profiles[s.id]
-                ? "User-reviewed SkyScan horizon"
-                : "No manual horizon supplied",
+              evidence[s.id]?.profile.samples.length
+                ? "Automatic horizon evidence checked for this spot"
+                : profiles[s.id]
+                  ? "User-reviewed SkyScan horizon"
+                  : "No manual horizon supplied",
             ],
           })),
         },
@@ -185,7 +203,7 @@ function App() {
                 {result ? (
                   <RecommendationSummary
                     comparison={result.comparison}
-                    names={Object.fromEntries(spots.map((s) => [s.id, s.name]))}
+                    names={names}
                   />
                 ) : (
                   <>
@@ -206,7 +224,8 @@ function App() {
             {result ? (
               <Results
                 data={result}
-                names={Object.fromEntries(spots.map((s) => [s.id, s.name]))}
+                names={names}
+                evidence={evidence}
                 edit={reset}
               />
             ) : (
@@ -319,12 +338,17 @@ function App() {
                             <input
                               type="number"
                               min="0"
+                              max="1000"
                               step="any"
                               required
                               value={heights[s.id]}
                               onChange={(e) => {
                                 reset();
                                 focus("");
+                                setEvidence((current) => ({
+                                  ...current,
+                                  [s.id]: undefined,
+                                }));
                                 apply(
                                   Object.fromEntries(
                                     Object.entries(profiles).filter(
@@ -342,6 +366,50 @@ function App() {
                         ))}
                       </div>
                     </details>
+                    {chosen.length > 0 && (
+                      <details>
+                        <summary>Spot names and rain shelter</summary>
+                        <p>
+                          A shelter changes the rain estimate. Measure the
+                          horizon with SkyScan to account for a roof that also
+                          blocks sunlight.
+                        </p>
+                        {chosen.map((s) => (
+                          <fieldset key={s.id}>
+                            <legend>{s.name}</legend>
+                            <label>
+                              Name for {s.name}
+                              <input
+                                maxLength={60}
+                                value={spotNames[s.id] ?? ""}
+                                placeholder={s.name}
+                                onChange={(e) => {
+                                  reset();
+                                  rename({
+                                    ...spotNames,
+                                    [s.id]: e.target.value,
+                                  });
+                                }}
+                              />
+                            </label>
+                            <label className="scan-confirm">
+                              <input
+                                type="checkbox"
+                                checked={sheltered[s.id] ?? false}
+                                onChange={(e) => {
+                                  reset();
+                                  setSheltered({
+                                    ...sheltered,
+                                    [s.id]: e.target.checked,
+                                  });
+                                }}
+                              />{" "}
+                              Rain shelter at {s.name}
+                            </label>
+                          </fieldset>
+                        ))}
+                      </details>
+                    )}
                     <label>
                       Bring laundry in by (optional)
                       <input
@@ -389,6 +457,14 @@ function App() {
                     <Suspense fallback="Loading map…">
                       <SpotMap
                         point={location}
+                        shade={
+                          mappedEvidence
+                            ? {
+                                point: pins[target] ?? location,
+                                evidence: mappedEvidence,
+                              }
+                            : undefined
+                        }
                         pins={Object.fromEntries(
                           chosen
                             .filter((s) => pins[s.id])
@@ -400,6 +476,10 @@ function App() {
                           else {
                             reset();
                             focus("");
+                            setEvidence((current) => ({
+                              ...current,
+                              [target]: undefined,
+                            }));
                             apply(
                               Object.fromEntries(
                                 Object.entries(profiles).filter(
@@ -420,6 +500,69 @@ function App() {
                       </p>
                     ))}
                   </section>
+                )}
+                {!demo && valid && chosen.length > 0 && (
+                  <details className="mt-4">
+                    <summary>AutoShadow · Check nearby obstructions</summary>
+                    <p>
+                      Place the pin at your drying spot and check the height
+                      above ground first. You can compare spots without
+                      automatic shade data.
+                    </p>
+                    {chosen.map((s) => {
+                      const point = pins[s.id] ?? location;
+                      const height = Number(heights[s.id]);
+                      const manual = profiles[s.id];
+                      return (
+                        <Geometry
+                          key={JSON.stringify([
+                            s.id,
+                            point.latitude,
+                            point.longitude,
+                            heights[s.id],
+                            manual?.profile_id,
+                          ])}
+                          name={s.name}
+                          request={
+                            heights[s.id] &&
+                            height >= 0 &&
+                            height <= 1000 &&
+                            (!manual ||
+                              manual.horizon.model_version ===
+                                "horizon-skyscan-sparse-1")
+                              ? {
+                                  location: point,
+                                  observer_height_m: height,
+                                  geometry_source: "building",
+                                  azimuth_resolution_deg: 5,
+                                  terrain_radius_m: 150,
+                                  obstruction_samples:
+                                    manual?.horizon.model_version ===
+                                    "horizon-skyscan-sparse-1"
+                                      ? manual.horizon.samples
+                                      : undefined,
+                                }
+                              : undefined
+                          }
+                          evidence={evidence[s.id]}
+                          unavailable={
+                            manual &&
+                            manual.horizon.model_version !==
+                              "horizon-skyscan-sparse-1"
+                              ? "This saved SkyScan profile has interpolated angles. It will still be used in your forecast. A sparse SkyScan profile is needed to combine it with automatic shade."
+                              : undefined
+                          }
+                          save={(updated) => {
+                            reset();
+                            setEvidence((current) => ({
+                              ...current,
+                              [s.id]: updated,
+                            }));
+                          }}
+                        />
+                      );
+                    })}
+                  </details>
                 )}
                 <details
                   className="mt-4"
@@ -447,6 +590,10 @@ function App() {
                             type="button"
                             onClick={() => {
                               reset();
+                              setEvidence((current) => ({
+                                ...current,
+                                [s.id]: undefined,
+                              }));
                               apply(
                                 Object.fromEntries(
                                   Object.entries(profiles).filter(
@@ -461,14 +608,22 @@ function App() {
                         </p>
                       )}
                       {valid && scanning === s.id && (
-                        <Scan
-                          point={pins[s.id] || location}
-                          save={(p) => {
-                            reset();
-                            apply({ ...profiles, [s.id]: p });
-                            focus("");
-                          }}
-                        />
+                        <Suspense
+                          fallback={<p role="status">Opening SkyScan…</p>}
+                        >
+                          <Scan
+                            point={pins[s.id] || location}
+                            save={(p) => {
+                              reset();
+                              setEvidence((current) => ({
+                                ...current,
+                                [s.id]: undefined,
+                              }));
+                              apply((current) => ({ ...current, [s.id]: p }));
+                              focus("");
+                            }}
+                          />
+                        </Suspense>
                       )}
                     </div>
                   ))}

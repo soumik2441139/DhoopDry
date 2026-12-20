@@ -3,10 +3,50 @@ import {
   Map,
   Marker,
   NavigationControl,
+  type GeoJSONSource,
   type StyleSpecification,
 } from "maplibre-gl";
+import type { FeatureCollection, LineString } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { Point } from "./services/api";
+import type { Point, S } from "./services/api";
+
+const shadeLayer = "dhoopdry-shade-directions";
+function directions(
+  point: Point,
+  rays: S["HorizonRayEvidence"][],
+): FeatureCollection<LineString> {
+  const radians = Math.PI / 180;
+  const latitude = point.latitude * radians;
+  const longitude = point.longitude * radians;
+  const distance = 35 / 6371000;
+  return {
+    type: "FeatureCollection",
+    features: rays.map((ray) => {
+      const direction = ray.azimuth_deg * radians;
+      const endLatitude = Math.asin(
+        Math.sin(latitude) * Math.cos(distance) +
+          Math.cos(latitude) * Math.sin(distance) * Math.cos(direction),
+      );
+      const endLongitude =
+        longitude +
+        Math.atan2(
+          Math.sin(direction) * Math.sin(distance) * Math.cos(latitude),
+          Math.cos(distance) - Math.sin(latitude) * Math.sin(endLatitude),
+        );
+      return {
+        type: "Feature",
+        properties: { supported: ray.elevation_deg != null },
+        geometry: {
+          type: "LineString",
+          coordinates: [
+            [point.longitude, point.latitude],
+            [endLongitude / radians, endLatitude / radians],
+          ],
+        },
+      };
+    }),
+  };
+}
 
 const url = import.meta.env.VITE_MAP_STYLE_URL;
 const style: string | StyleSpecification | undefined =
@@ -31,16 +71,21 @@ export default function SpotMap({
   point,
   pins,
   onPick,
+  shade,
 }: {
   point: Point;
   pins: Record<string, Point>;
   onPick?: (p: Point) => void;
+  shade?: { point: Point; evidence: S["HorizonEvidence"] };
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [error, set] = useState("");
   const callback = useRef(onPick);
   callback.current = onPick;
   const [map, save] = useState<Map>();
+  const shadeRays = shade?.evidence.rays;
+  const shadeLatitude = shade?.point.latitude;
+  const shadeLongitude = shade?.point.longitude;
   useEffect(() => {
     if (!container.current || !style) return;
     let m: Map;
@@ -57,7 +102,9 @@ export default function SpotMap({
           if (
             key &&
             u.protocol === "https:" &&
-            /^maps\.geo\.[a-z0-9-]+\.(?:amazonaws\.com|api\.aws)$/.test(u.hostname)
+            /^maps\.geo\.[a-z0-9-]+\.(?:amazonaws\.com|api\.aws)$/.test(
+              u.hostname,
+            )
           ) {
             u.searchParams.set("key", key);
             return { url: u.href };
@@ -84,6 +131,39 @@ export default function SpotMap({
   }, []);
   useEffect(() => {
     if (!map) return;
+    const data =
+      shadeRays && shadeLatitude != null && shadeLongitude != null
+        ? directions(
+            { latitude: shadeLatitude, longitude: shadeLongitude },
+            shadeRays,
+          )
+        : { type: "FeatureCollection" as const, features: [] };
+    function update() {
+      if (!map) return;
+      const source = map.getSource<GeoJSONSource>(shadeLayer);
+      if (source) source.setData(data);
+      else if (data.features.length) {
+        map.addSource(shadeLayer, { type: "geojson", data });
+        map.addLayer({
+          id: shadeLayer,
+          source: shadeLayer,
+          type: "line",
+          paint: {
+            "line-width": 2,
+            "line-color": ["case", ["get", "supported"], "#a65100", "#67777f"],
+            "line-opacity": ["case", ["get", "supported"], 0.9, 0.4],
+          },
+        });
+      }
+    }
+    if (map.loaded() || map.getSource(shadeLayer)) update();
+    else map.once("idle", update);
+    return () => {
+      map.off("idle", update);
+    };
+  }, [map, shadeLatitude, shadeLongitude, shadeRays]);
+  useEffect(() => {
+    if (!map) return;
     map.jumpTo({ center: [point.longitude, point.latitude] });
   }, [map, point.latitude, point.longitude]);
   useEffect(() => {
@@ -107,6 +187,12 @@ export default function SpotMap({
         <p>Basemap unavailable. Use coordinates instead.</p>
       )}
       <p>{error}</p>
+      {shade && style && (
+        <p>
+          Amber bearings have horizon evidence. Grey bearings are unknown. Lines
+          show directions only.
+        </p>
+      )}
     </>
   );
 }
