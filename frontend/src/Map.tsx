@@ -70,11 +70,13 @@ const style: string | StyleSpecification | undefined =
 export default function SpotMap({
   point,
   pins,
+  activePin,
   onPick,
   shade,
 }: {
   point: Point;
   pins: Record<string, Point>;
+  activePin?: string;
   onPick?: (p: Point) => void;
   shade?: { point: Point; evidence: S["HorizonEvidence"] };
 }) {
@@ -170,19 +172,27 @@ export default function SpotMap({
     if (!map) return;
     const marks = Object.entries({ Location: point, ...pins }).map(
       ([name, p], i) => {
-        const marker = new Marker({ color: i ? "#ba5900" : "#214860" })
+        const selected = name === (activePin || "Location");
+        const marker = new Marker({
+          color: selected ? "#a65100" : i ? "#457b71" : "#214860",
+          scale: selected ? 1.15 : 0.9,
+        })
           .setLngLat([p.longitude, p.latitude])
           .addTo(map);
-        marker.getElement().title = name;
+        marker.getElement().title = selected ? `${name} (active pin)` : name;
         return marker;
       },
     );
     return () => marks.forEach((m) => m.remove());
-  }, [map, point.latitude, point.longitude, pins]);
+  }, [map, point.latitude, point.longitude, pins, activePin]);
   return (
     <>
       {style ? (
-        <div ref={container} style={{ height: 270, borderRadius: 14 }} />
+        <div
+          ref={container}
+          className="maplibre-frame"
+          aria-label="Drying spot map"
+        />
       ) : (
         <p>Basemap unavailable. Use coordinates instead.</p>
       )}

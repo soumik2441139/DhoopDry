@@ -1,5 +1,11 @@
 # Frontend handoff · Sagnik → Soumik
 
+## Stitch mobile release candidate
+
+The [Stitch matrix](STITCH_IMPLEMENTATION_MATRIX.md) maps all 15 references to the React implementation and screenshots. `MobileShell.tsx` owns the header, explicit theme control and hash navigation. The planner keeps location, spot settings, valid shade evidence and saved SkyScan measurements in session state. Results retain their selected spot and hour across navigation until an input changes. The keyboard skip link focuses the current page without switching screens. MapLibre and the camera tools still load on demand.
+
+Review [test coverage](TEST_REPORT.md), [performance](PERFORMANCE_REPORT.md), [physical device status](PHYSICAL_DEVICE_TEST_REPORT.md) and [backend dependencies](BACKEND_DEPENDENCIES.md). The existing `build:staging` command and Amplify configuration apply. The frontend expects the existing comparison and horizon evidence routes; the fallback remains usable before an AutoShadow catalog is configured.
+
 ## Per-spot shade evidence and SkyScan review
 
 - `src/main.tsx` sends the selected WGS84 pin and clothesline height above local ground to `POST /api/v1/horizon/evidence`. The request uses the documented 150 m radius and 5° bearings. It includes raw bearings from a compatible sparse SkyScan profile. Legacy interpolated SkyScan profiles remain usable by themselves. Changing a pin, height or SkyScan profile clears that spot's automatic evidence. Requests tied to an older configuration are aborted.

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import { Camera, Compass, ScanLine } from "lucide-react";
 import { message, scan, type S, type Point } from "./services/api";
 const cardinal = [
   { label: "North", short: "N", angle: 0 },
@@ -181,7 +182,7 @@ function Guide({
     }
   }
   return (
-    <div>
+    <div className="scan-camera-card">
       <button
         type="button"
         disabled={starting}
@@ -195,6 +196,7 @@ function Guide({
             : start
         }
       >
+        <Camera size={19} aria-hidden="true" />
         {starting
           ? "Opening sensors…"
           : preview
@@ -220,21 +222,30 @@ function Guide({
         </div>
       </div>
       {preview && (
-        <button
-          type="button"
-          disabled={reading.heading == null || reading.pitch == null}
-          onClick={() => {
-            if (
-              reading.heading != null &&
-              reading.pitch != null &&
-              previous.current &&
-              performance.now() - previous.current.time < staleAfterMs
-            )
-              onCapture(reading.heading, reading.pitch);
-          }}
-        >
-          Use approximate reading
-        </button>
+        <div className="capture-actions">
+          <p>
+            {reading.heading == null || reading.pitch == null
+              ? "Hold upright and still for a recent compass reading, or enter angles below."
+              : "Reading ready to review"}
+          </p>
+          <button
+            className="capture-button"
+            type="button"
+            disabled={reading.heading == null || reading.pitch == null}
+            onClick={() => {
+              if (
+                reading.heading != null &&
+                reading.pitch != null &&
+                previous.current &&
+                performance.now() - previous.current.time < staleAfterMs
+              )
+                onCapture(reading.heading, reading.pitch);
+            }}
+          >
+            <ScanLine size={22} aria-hidden="true" />
+            Use approximate reading
+          </button>
+        </div>
       )}
       <p>
         {note} The camera helps you aim. Hold your phone upright in portrait and
@@ -247,17 +258,34 @@ function Guide({
 }
 export function Scan({
   point,
+  profile,
   save,
 }: {
   point: Point;
+  profile?: S["SkyScanProfile"];
   save: (profile: S["SkyScanProfile"]) => void;
 }) {
-  const [samples, update] = useState<S["ObstructionSample"][]>([]);
+  const existing =
+    profile?.horizon.model_version === "horizon-skyscan-sparse-1"
+      ? profile.horizon.samples
+      : undefined;
+  const priorUncertainty = existing?.reduce<number | undefined>(
+    (lowest, sample) => {
+      if (sample.uncertainty_deg == null) return lowest;
+      return Math.min(lowest ?? sample.uncertainty_deg, sample.uncertainty_deg);
+    },
+    undefined,
+  );
+  const [samples, update] = useState<S["ObstructionSample"][]>(
+    () => existing ?? [],
+  );
   const [editing, setEditing] = useState<number>();
   const [az, a] = useState("0"),
     [el, b] = useState(""),
-    [unc, u] = useState(""),
-    [rough, setRough] = useState(true),
+    [unc, u] = useState(
+      priorUncertainty == null ? "" : String(priorUncertainty),
+    ),
+    [rough, setRough] = useState(priorUncertainty == null),
     [error, fail] = useState(""),
     [busy, set] = useState(false);
   const [sensorDraft, markSensorDraft] = useState(false);
@@ -308,8 +336,9 @@ export function Scan({
           location: point,
           samples,
           measurement_uncertainty_deg: rough ? roughUncertainty : +unc,
-          orientation_calibration:
-            sensorBearings.length > 0
+          orientation_calibration: existing?.length
+            ? "Saved user-supplied skyline samples reused; new readings reviewed against local reference"
+            : sensorBearings.length > 0
               ? "Approximate portrait device orientation; user reviewed bearing and angle against local reference"
               : "Manual true-north bearing and skyline elevation entered by user",
         },
@@ -323,7 +352,16 @@ export function Scan({
     }
   }
   return (
-    <fieldset disabled={busy} className="my-4">
+    <fieldset disabled={busy} className="scan-workspace">
+      <legend>
+        <Compass size={20} aria-hidden="true" /> Measure the skyline
+      </legend>
+      {profile && !existing && (
+        <p>
+          This older profile contains interpolated angles. Make a new scan to
+          replace it.
+        </p>
+      )}
       <p>
         Stand where the clothes will hang. Face north, east, south and west in
         turn. In each direction, estimate the angle from eye level to the top of
@@ -600,5 +638,112 @@ export function Scan({
       )}
       {error && <p role="alert">{error}</p>}
     </fieldset>
+  );
+}
+
+export function HorizonReview({ profile }: { profile: S["SkyScanProfile"] }) {
+  const { horizon } = profile;
+  const sparse = horizon.model_version === "horizon-skyscan-sparse-1";
+  const [selected, select] = useState("");
+  const sample =
+    horizon.samples.find((item) => String(item.azimuth_deg) === selected) ??
+    horizon.samples[0];
+  return (
+    <div className="horizon-review">
+      <svg
+        className="profile-compass"
+        viewBox="0 0 150 150"
+        role="img"
+        aria-label={
+          sparse
+            ? "Compass of measured directions. Gaps have no measurements."
+            : "Compass of interpolated profile directions."
+        }
+      >
+        <circle
+          cx="75"
+          cy="75"
+          r="50"
+          fill="none"
+          stroke="currentColor"
+          opacity=".5"
+        />
+        <circle
+          cx="75"
+          cy="75"
+          r="30"
+          fill="none"
+          stroke="currentColor"
+          opacity=".3"
+        />
+        <path d="M25 75h100M75 25v100" stroke="currentColor" opacity=".3" />
+        <text x="75" y="17">
+          N
+        </text>
+        <text x="137" y="79">
+          E
+        </text>
+        <text x="75" y="141">
+          S
+        </text>
+        <text x="13" y="79">
+          W
+        </text>
+        {horizon.samples.map((item) => {
+          const radians = (item.azimuth_deg * Math.PI) / 180;
+          return (
+            <circle
+              key={item.azimuth_deg}
+              r={sample === item ? 5 : 3}
+              cx={75 + 50 * Math.sin(radians)}
+              cy={75 - 50 * Math.cos(radians)}
+            />
+          );
+        })}
+      </svg>
+      <div>
+        <p>
+          {horizon.samples.length}{" "}
+          {sparse
+            ? "measured bearings. Unmeasured directions remain gaps in the observations."
+            : "interpolated profile angles. Original measurement bearings are unavailable."}
+        </p>
+        {horizon.sky_view_factor != null && (
+          <p>
+            Estimated fraction of visible sky{" "}
+            {horizon.sky_view_factor.toFixed(2)}.
+          </p>
+        )}
+        {horizon.missing_data?.map((item) => (
+          <p key={item}>{item}</p>
+        ))}
+        {sample && (
+          <>
+            <label>
+              Review bearing
+              <select
+                value={sample.azimuth_deg}
+                onChange={(event) => select(event.target.value)}
+              >
+                {horizon.samples.map((item) => (
+                  <option key={item.azimuth_deg} value={item.azimuth_deg}>
+                    {item.azimuth_deg}°
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p>
+              Obstruction angle {sample.elevation_deg}°
+              {sample.uncertainty_deg != null &&
+                ` · ±${sample.uncertainty_deg}° reported uncertainty`}
+            </p>
+          </>
+        )}
+        <p>
+          {profile.geometry_provenance.source} ·{" "}
+          {profile.geometry_provenance.classification.replaceAll("_", " ")}
+        </p>
+      </div>
+    </div>
   );
 }

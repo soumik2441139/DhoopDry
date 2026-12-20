@@ -370,6 +370,7 @@ test("camera assisted sample requires review and can be discarded", async ({ pag
   });
   await expect(capture).toBeEnabled();
   await capture.click();
+  if (process.env.SCREEN_DIR) await page.screenshot({ path: `${process.env.SCREEN_DIR}/390-skyscan-camera-synthetic.png` });
   await expect(page.getByLabel("Direction °")).toHaveValue("50");
   await expect(page.getByLabel("Elevation °")).toHaveValue("12");
   await expect(page.getByRole("button", { name: "Save direction" })).toBeDisabled();
@@ -419,7 +420,7 @@ test("mobile journey", async ({ page }) => {
 });
 test("planner fits narrow phones through desktop widths", async ({ page }) => {
   await page.getByText(/AutoShadow · Check/).click();
-  for (const width of [320, 360, 390, 430, 768, 1024, 1440]) {
+  for (const width of [320, 360, 375, 390, 414, 430, 768, 1024, 1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 850 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await expect(action(page)).toBeVisible();
