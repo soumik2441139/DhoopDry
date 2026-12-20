@@ -22,7 +22,10 @@ export function useDryingAdvisor(reference: string | null | undefined) {
     setView({ reference, state: { status: "loading" } });
     try {
       const response = await requestAdvisor({ ...input, analysis_reference: reference }, controller.signal);
-      if (!controller.signal.aborted) setView({ reference, state: { status: "ready", response } });
+      if (!controller.signal.aborted) {
+        setView({ reference, state: { status: "ready", response } });
+        return response;
+      }
     } catch (error) {
       if (!controller.signal.aborted) setView({ reference, state: { status: "error", error } });
     } finally {
@@ -30,5 +33,10 @@ export function useDryingAdvisor(reference: string | null | undefined) {
     }
   }, [reference]);
   const state: State = view && view.reference === reference ? view.state : { status: reference ? "idle" : "disabled" };
-  return { ...state, ask };
+  const cancel = () => {
+    active.current?.abort();
+    active.current = null;
+    setView(undefined);
+  };
+  return { ...state, ask, cancel };
 }
