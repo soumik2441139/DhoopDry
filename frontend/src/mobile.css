@@ -36,6 +36,7 @@
   --amber-soft: #5e4200;
   --amber-ink: #ffeed8;
   --green: #94d2be;
+  --unknown: #b5c9da;
   --danger: #ffd2c6;
   --warning: #542c28;
   --focus: #8dcbf6;
@@ -290,11 +291,20 @@ legend {
   padding: clamp(22px, 5vw, 50px);
 }
 .welcome-card {
-  background: var(--ice) url("./winter.svg") right bottom / auto 100% no-repeat;
+  --welcome-padding: clamp(22px, 5vw, 50px);
+  background: var(--ice);
   color: var(--ice-ink);
+  display: grid;
+  grid-template-columns: minmax(0, 53%) minmax(0, 1fr);
+  gap: 14px;
+  overflow: hidden;
+  padding: var(--welcome-padding);
 }
-.welcome-card > div {
-  max-width: 53%;
+.welcome-illustration {
+  min-height: 120px;
+  margin: 0 calc(-1 * var(--welcome-padding)) calc(-1 * var(--welcome-padding))
+    0;
+  background: url("./winter.svg") right bottom / contain no-repeat;
 }
 .hero h1 {
   margin-block: 10px;
@@ -424,8 +434,14 @@ legend {
   }
 }
 .evidence-status {
-  color: var(--green);
+  color: var(--muted);
   font-weight: 750;
+}
+.evidence-status[data-coverage="complete"] {
+  color: var(--green);
+}
+.evidence-status[data-coverage="partial"] {
+  color: var(--amber-ink);
 }
 .scan-spot + .scan-spot {
   border-top: 1px solid var(--line);
@@ -520,7 +536,7 @@ legend {
   color: #dce9ef;
 }
 .recommendation-card [role="alert"] {
-  color: #541709;
+  color: var(--danger);
 }
 .recommendation-card .window-rain {
   margin-top: 14px;
@@ -695,11 +711,12 @@ legend {
 }
 @media (max-width: 540px) {
   .welcome-card {
-    background-size: auto 47%;
-    padding-bottom: clamp(135px, 43vw, 195px);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
   }
-  .welcome-card > div {
-    max-width: none;
+  .welcome-illustration {
+    min-height: clamp(135px, 43vw, 195px);
+    margin-inline: calc(-1 * var(--welcome-padding));
   }
   .logo {
     font-size: 20px;

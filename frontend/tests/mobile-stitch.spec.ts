@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
 const fixture = (name: string) =>
@@ -127,6 +127,10 @@ test("Shade fallback and SkyScan horizon review preserve raw bearings", async ({
   let posts = 0;
   await page.route(/\/skyscan\/profile\?preserve_gaps=true$/, (route) => {
     const body = route.request().postDataJSON();
+    if (posts)
+      expect(body.orientation_calibration).toContain(
+        "Includes saved user-supplied skyline samples",
+      );
     expect(
       body.samples.map(
         ({ azimuth_deg, elevation_deg }: (typeof measured)[number]) => ({
@@ -193,4 +197,123 @@ test("Shade fallback and SkyScan horizon review preserve raw bearings", async ({
   await page.getByRole("button", { name: "Apply horizon" }).click();
   await expect(page.getByText(/Horizon applied/)).toBeVisible();
   expect(posts).toBe(2);
+});
+
+test("clearing and re-entering identical SkyScan readings does not report reuse", async ({
+  page,
+}) => {
+  const measured = [5, 12, 19].map((elevation_deg, i) => ({
+    azimuth_deg: i * 90,
+    elevation_deg,
+  }));
+  const original = fixture("skyscan_profile");
+  const saved = {
+    ...original,
+    horizon: {
+      ...original.horizon,
+      model_version: "horizon-skyscan-sparse-1",
+      samples: measured,
+    },
+  };
+  const submissions: string[] = [];
+  await page.route(/\/skyscan\/profile\?preserve_gaps=true$/, (route) => {
+    const body = route.request().postDataJSON();
+    expect(body.samples).toEqual(measured);
+    submissions.push(body.orientation_calibration);
+    return route.fulfill({ json: saved });
+  });
+  const enterReadings = async () => {
+    for (const sample of measured) {
+      await page.getByLabel("Elevation °").fill(String(sample.elevation_deg));
+      await page.getByRole("button", { name: "Save direction" }).click();
+    }
+  };
+  await page.goto("/#shade");
+  await page.getByText(/SkyScan ·/).click();
+  const calibrate = page.getByRole("button", { name: "Calibrate Rooftop" });
+  const apply = page.getByRole("button", { name: "Apply horizon" });
+  await calibrate.click();
+  await enterReadings();
+  await apply.click();
+  await calibrate.click();
+  await expect(
+    page.getByText(/Measured directions: 0°, 90°, 180°/),
+  ).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Clear scan" }).click();
+  await expect(apply).toBeDisabled();
+  await enterReadings();
+  await apply.click();
+  await expect(calibrate).toBeVisible();
+  expect(submissions).toEqual(
+    Array(2).fill(
+      "Manual true-north bearing and skyline elevation entered by user",
+    ),
+  );
+});
+
+function contrast(locator: Locator, chartBar = false) {
+  return locator.evaluate((node, isBar) => {
+    const luminance = (color: string) => {
+      const [red, green, blue] = (color.match(/\d+(?:\.\d+)?/g) ?? [])
+        .slice(0, 3)
+        .map((part) => {
+          const value = Number(part) / 255;
+          return value <= 0.04045
+            ? value / 12.92
+            : ((value + 0.055) / 1.055) ** 2.4;
+        });
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+    const style = getComputedStyle(node);
+    const a = luminance(isBar ? style.backgroundColor : style.color);
+    const b = luminance(
+      isBar && node.parentElement
+        ? getComputedStyle(node.parentElement).backgroundColor
+        : style.backgroundColor,
+    );
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }, chartBar);
+}
+
+test("welcome art, rain alerts, and unknown radiation remain legible in night theme", async ({
+  page,
+}) => {
+  const comparison = fixture("comparison_success");
+  comparison.comparison.window.rain.rain_possible = true;
+  comparison.spots[0].hourly_exposure[0].sunlit = null;
+  await page.route("**/compare", (route) =>
+    route.fulfill({ json: comparison }),
+  );
+  await page.goto("/");
+  const theme = page.getByRole("button", { name: "Night theme" });
+  await theme.click();
+  for (const width of [600, 768, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    const copy = await page.locator(".welcome-content").boundingBox();
+    const illustration = await page
+      .locator(".welcome-illustration")
+      .boundingBox();
+    expect(copy && illustration && copy.x + copy.width <= illustration.x).toBe(
+      true,
+    );
+  }
+  await page.setViewportSize({ width: 768, height: 900 });
+  await screenshot(page, "768-night-welcome");
+  await page.getByRole("button", { name: "Find drying window" }).click();
+  const alert = page
+    .getByRole("alert")
+    .filter({ hasText: "Rain may affect this drying window" });
+  await expect(alert).toBeVisible();
+  expect(await contrast(alert)).toBeGreaterThanOrEqual(4.5);
+  await screenshot(page, "768-night-rain-alert");
+  const chart = page.getByRole("group", {
+    name: "Received radiation by forecast hour",
+  });
+  const unknown = chart.locator('[data-radiation="unknown"]').first();
+  await expect(unknown).toBeVisible();
+  expect(await contrast(unknown, true)).toBeGreaterThanOrEqual(3);
+  await theme.click();
+  expect(await contrast(alert)).toBeGreaterThanOrEqual(4.5);
+  expect(await contrast(unknown, true)).toBeGreaterThanOrEqual(3);
 });

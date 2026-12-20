@@ -331,13 +331,18 @@ export function Scan({
     set(true);
     fail("");
     try {
+      // Edits create new samples. Only untouched or restored samples retain
+      // their identity from the saved profile, even at the same bearing.
+      const reusesSavedSamples = samples.some((sample) =>
+        existing?.includes(sample),
+      );
       const profile = await scan(
         {
           location: point,
           samples,
           measurement_uncertainty_deg: rough ? roughUncertainty : +unc,
-          orientation_calibration: existing?.length
-            ? "Saved user-supplied skyline samples reused; new readings reviewed against local reference"
+          orientation_calibration: reusesSavedSamples
+            ? "Includes saved user-supplied skyline samples; any new readings were reviewed against local reference"
             : sensorBearings.length > 0
               ? "Approximate portrait device orientation; user reviewed bearing and angle against local reference"
               : "Manual true-north bearing and skyline elevation entered by user",

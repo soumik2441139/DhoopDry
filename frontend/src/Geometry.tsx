@@ -157,6 +157,14 @@ export function Geometry({
   const [error, setError] = useState<{ message: string; missing: boolean }>();
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
+  const supported =
+    evidence?.rays.filter((ray) => ray.elevation_deg != null).length ?? 0;
+  const coverage =
+    supported === 0
+      ? "none"
+      : supported === evidence?.rays.length
+        ? "complete"
+        : "partial";
 
   async function check() {
     if (!request) return;
@@ -194,11 +202,10 @@ export function Geometry({
         </p>
       )}
       {!busy && evidence && !error && (
-        <p className="evidence-status">
-          {evidence.rays.every((ray) => ray.elevation_deg != null) &&
-          evidence.rays.length
+        <p className="evidence-status" data-coverage={coverage}>
+          {coverage === "complete"
             ? "Directional evidence available"
-            : evidence.profile.samples.length
+            : coverage === "partial"
               ? "Partial directional evidence"
               : "No supported directions"}
         </p>
