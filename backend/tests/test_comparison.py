@@ -50,7 +50,7 @@ def daylight(monkeypatch):
 @pytest.mark.parametrize(("radiation", "block_balcony", "status"), [
     (500, False, "no_clear_winner"),
     (16, True, "no_clear_winner"),
-    (500, True, "clear_winner"),
+    (500, True, "no_clear_winner"),
 ])
 def test_compare_exact_near_clear_and_order_independence(radiation, block_balcony, status):
     request = body()
@@ -64,12 +64,16 @@ def test_compare_exact_near_clear_and_order_independence(radiation, block_balcon
     assert result.comparison.window.start == FIRST - timedelta(hours=1)
     if radiation == 16:
         assert f"{result.spots[0].relative_opportunity_score:.2f}" != f"{result.spots[1].relative_opportunity_score:.2f}"
+    if block_balcony:
+        assert result.spots[0].relative_opportunity_score > result.spots[1].relative_opportunity_score
+        assert "Local shade could change the order" in result.comparison.explanation
     request.spots.reverse()
     assert compare(request, forecast, "bypass").comparison == result.comparison
 
 
 def test_display_rounding_does_not_turn_a_clear_win_into_a_tie():
     request = body()
+    request.spots[0].horizon_profile = profile([ObstructionSample(azimuth_deg=0, elevation_deg=0)])
     request.spots[1].horizon_profile = profile([ObstructionSample(azimuth_deg=0, elevation_deg=45)])
     forecast = weather([40] * 6)
     for hour in forecast.hours:
@@ -77,6 +81,34 @@ def test_display_rounding_does_not_turn_a_clear_win_into_a_tie():
     result = compare(request, forecast, "bypass")
     assert {f"{spot.relative_opportunity_score:.2f}" for spot in result.spots} == {"0.02"}
     assert result.comparison.winner_spot_id == "roof"
+
+
+def test_unknown_diffuse_cannot_make_a_spot_win():
+    request = body()
+    blocked = profile([ObstructionSample(azimuth_deg=0, elevation_deg=60)]).model_copy(
+        update={"sky_view_factor": 0.25},
+    )
+    request.spots[0].horizon_profile = blocked.model_copy(update={"sky_view_factor": None})
+    request.spots[1].horizon_profile = blocked
+    forecast = weather([0] * 6)
+    for hour in forecast.hours:
+        hour.diffuse_radiation_wm2 = 400
+
+    result = compare(request, forecast, "bypass")
+
+    assert result.spots[0].relative_opportunity_score > result.spots[1].relative_opportunity_score
+    assert result.comparison.shade_unknown
+    assert result.comparison.status == "no_clear_winner"
+
+
+def test_weather_only_spot_can_win_when_rain_protection_outweighs_unknown_sun():
+    request = body()
+    request.spots[1].overhead_obstruction = "shelter"
+    result = compare(request, weather([500] * 6, [80] * 6, [1] * 6), "bypass")
+
+    assert result.comparison.status == "clear_winner"
+    assert result.comparison.winner_spot_id == "balcony"
+    assert result.comparison.shade_unknown
 
 
 def test_tied_spots_with_different_best_windows_have_no_shared_window():
@@ -171,8 +203,25 @@ def test_inclusive_deadline_excludes_better_later_window_and_missing_hours():
     assert compare(body(deadline="2026-01-01T09:00:00Z"), gap, "bypass").comparison.window is None
 
 
+def test_current_hour_can_be_shown_but_started_windows_are_filtered():
+    forecast = weather([500] * 3 + [50] * 3)
+    as_of = FIRST - timedelta(minutes=30)
+    comparison = compare(body(), forecast, "bypass", as_of=as_of)
+    assert comparison.comparison.window.start == FIRST
+    assert len(comparison.spots[0].hourly_conditions) == 6
+
+    deadline = FIRST + timedelta(hours=2)
+    too_early = compare(body(deadline=deadline), forecast, "bypass", as_of=as_of)
+    assert too_early.comparison.status == "no_suitable_window"
+    assert too_early.comparison.window is None
+    assert compare(body(deadline=deadline), forecast, "bypass", as_of=FIRST - timedelta(hours=1)).comparison.window
+
+
 def test_api_old_clients_and_new_structured_response():
     forecast = weather([500] * 6)
+    next_hour = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    for index, hour in enumerate(forecast.hours, start=1):
+        hour.timestamp = next_hour + timedelta(hours=index)
 
     class FixedWeather:
         async def forecast(self, location, hours):
@@ -188,6 +237,7 @@ def test_api_old_clients_and_new_structured_response():
         assert "comparison" not in legacy.json()
         current = client.post("/api/v1/compare", json=payload)
         assert current.status_code == 200 and current.json()["comparison"]["winner_spot_id"] is None
+        assert datetime.fromisoformat(current.json()["comparison"]["window"]["start"]) == next_hour
         assert "recommendation" not in current.json()
         payload["desired_deadline"] = "2026-01-01T08:00:00Z"
         no_window = client.post("/api/v1/compare", json=payload)
