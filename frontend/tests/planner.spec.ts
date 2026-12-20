@@ -360,12 +360,15 @@ test("camera assisted sample requires review and can be discarded", async ({ pag
   await page.getByRole("button", { name: "Camera & compass" }).click();
   const capture = page.getByRole("button", { name: "Use approximate reading" });
   await expect(capture).toBeDisabled();
+  await capture.scrollIntoViewIfNeeded();
   await page.evaluate(() => {
-    const event = new Event("deviceorientationabsolute");
-    Object.assign(event, { absolute: true, alpha: 310, beta: 102, gamma: 0 });
-    window.dispatchEvent(event);
-    window.dispatchEvent(event);
+    const send = () => window.dispatchEvent(Object.assign(new Event("deviceorientationabsolute"), {
+      absolute: true, alpha: 310, beta: 102, gamma: 0,
+    }));
+    const sensor = window.setInterval(send, 50);
+    window.setTimeout(() => window.clearInterval(sensor), 3000);
   });
+  await expect(capture).toBeEnabled();
   await capture.click();
   await expect(page.getByLabel("Direction °")).toHaveValue("50");
   await expect(page.getByLabel("Elevation °")).toHaveValue("12");
