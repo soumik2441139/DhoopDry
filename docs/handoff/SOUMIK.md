@@ -1,4 +1,5 @@
 # Soumik handoff
 
-Branch: `soumik`. Own backend API, schemas, weather, solar, horizon, drying, cache, workers, core, infrastructure, contracts and CI. Shared interfaces are OpenAPI v1.0.0 and `GeoProvider`. Set up with `git clone <REPOSITORY_URL> && cd DhoopDry && git switch soumik` once a remote exists. Run backend install and `python -m pytest backend/tests`; regenerate contracts with `python scripts/export_schemas.py`. Deliver real scientific endpoints, provider integration and AWS CDK. Test error paths, readiness and contract compatibility. Merge via `integration/dhoopdry`. Current scientific endpoints are unavailable; validation evidence is empty.
+Use `soumik` for backend and CDK work. The public interface is OpenAPI v1.0.0. Atanu's internal integration point remains `GeoProvider`. Use the [backend integration commands](../BACKEND_INTEGRATION.md) to run the API or replay tests. Track application acceptance in `integration/dhoopdry` once the teammate deliverables are ready. The [staging runbook](../DEPLOYMENT.md) describes Mumbai configuration, identity verification and the authorized deploy commands.
 
+Build the Android APK from the reviewed mobile feature branch using the [Android build and demo handoff](../ANDROID_DEMO.md). It includes the physical device checks, recording outline and separate terrain release gate.

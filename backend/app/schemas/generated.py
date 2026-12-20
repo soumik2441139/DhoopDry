@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from enum import StrEnum
 from typing import Any
 
@@ -128,6 +129,10 @@ class DryingSpot(BaseModel):
     horizon_profile_id: str | None = None
     horizon_profile: HorizonProfile | None = None
     geometry_assumptions: list[str]
+    terrain_observer_height_above_surface_m: confloat(ge=0.0, le=1000.0) | None = Field(
+        None,
+        description='Optional measured offset above the sampled DSM surface for terrain-only analysis. The existing observer_height_m is above ground.',
+    )
 
 
 class WeatherHour(BaseModel):
@@ -143,9 +148,18 @@ class WeatherHour(BaseModel):
     cloud_cover_pct: confloat(ge=0.0, le=100.0) | None
     precipitation_mm: confloat(ge=0.0) | None
     precipitation_probability_pct: confloat(ge=0.0, le=100.0) | None
-    direct_radiation_wm2: confloat(ge=0.0) | None
-    diffuse_radiation_wm2: confloat(ge=0.0) | None
-    solar_irradiance_wm2: confloat(ge=0.0) | None
+    direct_radiation_wm2: confloat(ge=0.0) | None = Field(
+        ..., description='Forecast direct horizontal irradiance, preceding-hour mean.'
+    )
+    diffuse_radiation_wm2: confloat(ge=0.0) | None = Field(
+        ..., description='Forecast diffuse horizontal irradiance, preceding-hour mean.'
+    )
+    solar_irradiance_wm2: confloat(ge=0.0) | None = Field(
+        ..., description='Forecast global horizontal irradiance, preceding-hour mean.'
+    )
+    direct_normal_irradiance_wm2: confloat(ge=0.0) | None = Field(
+        None, description='Preceding-hour mean on a plane normal to the solar beam.'
+    )
 
 
 class RadiationTemporalBasis(StrEnum):
@@ -178,6 +192,9 @@ class SolarPosition(BaseModel):
     timestamp: AwareDatetime = Field(..., description='ISO 8601 with explicit timezone')
     azimuth_deg: confloat(ge=0.0, lt=360.0)
     elevation_deg: confloat(ge=-90.0, le=90.0)
+    zenith_deg: confloat(ge=0.0, le=180.0) | None = Field(
+        None, description='Apparent zenith, 90 degrees minus apparent elevation.'
+    )
 
 
 class SolarExposure(BaseModel):
@@ -186,7 +203,10 @@ class SolarExposure(BaseModel):
     )
     timestamp: AwareDatetime = Field(..., description='ISO 8601 with explicit timezone')
     sunlit: bool | None
-    incoming_radiation_wm2: confloat(ge=0.0) | None
+    incoming_radiation_wm2: confloat(ge=0.0) | None = Field(
+        ...,
+        description='Legacy horizontal scoring input. May include open-sky substitution where obstruction is unknown.',
+    )
     integrated_energy_whm2: confloat(ge=0.0) | None
 
 
@@ -382,3 +402,244 @@ class SkyScanProfile(BaseModel):
     horizon: HorizonProfile
     warnings: list[str]
     geometry_provenance: DataProvenance
+
+
+class ChanceCoverage(StrEnum):
+    complete = 'complete'
+    partial = 'partial'
+    unavailable = 'unavailable'
+
+
+class WindowRain(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    peak_hourly_rain_chance_pct: confloat(ge=0.0, le=100.0) | None
+    chance_coverage: ChanceCoverage
+    rain_possible: bool
+
+
+class DryingWindow(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    start: AwareDatetime = Field(..., description='ISO 8601 with explicit timezone')
+    end: AwareDatetime = Field(..., description='ISO 8601 with explicit timezone')
+    rain: WindowRain
+
+
+class Status5(StrEnum):
+    clear_winner = 'clear_winner'
+    no_clear_winner = 'no_clear_winner'
+    no_suitable_window = 'no_suitable_window'
+
+
+class SpotComparison(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    status: Status5
+    winner_spot_id: str | None
+    window: DryingWindow | None
+    shade_unknown: bool
+    desired_deadline: AwareDatetime | None
+    explanation: str
+
+
+class SolarVisibility(StrEnum):
+    night = 'night'
+    direct_visible = 'direct_visible'
+    obstructed = 'obstructed'
+    visibility_unknown = 'visibility_unknown'
+
+
+class HourlyConditions(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    timestamp: AwareDatetime = Field(..., description='ISO 8601 with explicit timezone')
+    solar_position_timestamp: AwareDatetime = Field(
+        ..., description='ISO 8601 with explicit timezone'
+    )
+    solar_visibility: SolarVisibility
+    horizon_angle_deg: confloat(ge=-90.0, le=90.0) | None
+    received_direct_wm2: confloat(ge=0.0) | None
+    received_diffuse_wm2: confloat(ge=0.0) | None
+    radiation_data_available: bool
+    open_sky_fallback: bool
+    relative_hourly_suitability: confloat(ge=0.0, le=1.0) | None
+    estimated_local_horizontal_wm2: confloat(ge=0.0) | None = Field(
+        None,
+        description='Sum of known obstruction-adjusted components, or null if either component is unknown.',
+    )
+    horizontal_fallback_wm2: confloat(ge=0.0) | None = Field(
+        None,
+        description='Horizontal scoring estimate when geometry is incomplete. Uses open sky for unsupported components.',
+    )
+    estimated_vertical_direct_wm2: confloat(ge=0.0) | None = Field(
+        None,
+        description='Diagnostic vertical-face beam estimate from forecast DNI, orientation and midpoint incidence. Excluded from scoring.',
+    )
+    vapour_pressure_deficit_kpa: confloat(ge=0.0) | None = None
+
+
+class GeometryEvidence(StrEnum):
+    weather_only = 'weather_only'
+    manual = 'manual'
+    terrain = 'terrain'
+    autoshadow = 'autoshadow'
+    synthetic = 'synthetic'
+    dataset = 'dataset'
+    insufficient = 'insufficient'
+
+
+class UsedSource(StrEnum):
+    buildings = 'buildings'
+    terrain = 'terrain'
+    skyscan = 'skyscan'
+
+
+class HorizonRayEvidence(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    azimuth_deg: confloat(ge=0.0, lt=360.0)
+    elevation_deg: confloat(ge=-90.0, le=90.0) | None
+    building_deg: confloat(ge=-90.0, le=90.0) | None
+    terrain_deg: confloat(ge=-90.0, le=90.0) | None
+    skyscan_deg: confloat(ge=-90.0, le=90.0) | None
+    used_sources: list[UsedSource]
+    uncertainty_deg: confloat(ge=0.0) | None
+    missing: list[str]
+    building_height_evidence: list[str]
+
+
+class HorizonEvidence(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    profile: HorizonProfile
+    rays: list[HorizonRayEvidence]
+
+
+class SolarDayEvents(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    solar_date: date = Field(
+        ..., description='Date using a longitude-derived mean solar offset.'
+    )
+    sunrise: AwareDatetime | None
+    solar_noon: AwareDatetime | None
+    sunset: AwareDatetime | None
+
+
+class Fabric(StrEnum):
+    cotton = 'cotton'
+    denim = 'denim'
+    towels = 'towels'
+    wool = 'wool'
+    synthetic = 'synthetic'
+    mixed = 'mixed'
+
+
+class Load(StrEnum):
+    light = 'light'
+    heavy = 'heavy'
+
+
+class Topic(StrEnum):
+    overview = 'overview'
+    comparison = 'comparison'
+    sunlight = 'sunlight'
+    reliability = 'reliability'
+    rain = 'rain'
+    laundry = 'laundry'
+    timing = 'timing'
+
+
+class AdvisorRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    analysis_reference: constr(pattern=r'^[0-9a-f]{32}$', min_length=32, max_length=32)
+    question: constr(max_length=280) | None = None
+    fabric: Fabric | None = None
+    load: Load | None = None
+    topic: Topic | None = None
+
+
+class AdvisorReason(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    evidence_id: str
+    text: str
+
+
+class SuggestedTopic(StrEnum):
+    overview = 'overview'
+    comparison = 'comparison'
+    sunlight = 'sunlight'
+    reliability = 'reliability'
+    rain = 'rain'
+    laundry = 'laundry'
+    timing = 'timing'
+
+
+class GenerationSource(StrEnum):
+    bedrock = 'bedrock'
+    deterministic_fallback = 'deterministic_fallback'
+
+
+class AdvisorResponse(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    summary: str
+    comparison: SpotComparison
+    reasons: list[AdvisorReason]
+    warnings: list[str]
+    uncertainty: str
+    actions: list[str]
+    suggested_topics: list[SuggestedTopic]
+    generation_source: GenerationSource
+    model_id: str | None
+
+
+class ComparisonSpotResult(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    spot_id: str
+    relative_opportunity_score: confloat(ge=0.0, le=1.0) | None
+    hourly_exposure: list[SolarExposure]
+    geometry_assumptions: list[str]
+    hourly_conditions: list[HourlyConditions]
+    geometry_evidence: GeometryEvidence
+    geometry_provenance: DataProvenance | None
+    daylight_hours: conint(ge=0)
+    daylight_hours_with_horizon: conint(ge=0)
+    solar_trajectory: list[SolarPosition] | None = None
+    solar_day_events: list[SolarDayEvents] | None = None
+    applied_horizon: HorizonProfile | None = None
+    solar_at_analysis: SolarPosition | None = Field(
+        None,
+        description='Calculated solar position at synchronous comparison time UTC.',
+    )
+
+
+class ComparisonResult(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    comparison: SpotComparison
+    spots: list[ComparisonSpotResult]
+    weather: WeatherForecast
+    provenance: list[DataProvenance]
+    model: ModelMetadata
+    uncertainty: UncertaintyMetadata
+    cache_status: CacheStatus
+    advisor_reference: (
+        constr(pattern=r'^[0-9a-f]{32}$', min_length=32, max_length=32) | None
+    ) = None

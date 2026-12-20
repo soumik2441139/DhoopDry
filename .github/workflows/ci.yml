@@ -1,6 +1,17 @@
 name: CI
 on: [push, pull_request]
 jobs:
+  lambda-container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --platform linux/amd64 --provenance=false -t dhoopdry-lambda:ci backend
+      - run: docker run --rm --entrypoint python dhoopdry-lambda:ci -c "import numpy,pvlib,rasterio,shapely,pyproj; print(rasterio.__gdal_version__)"
+      - run: |
+          docker run -d --name dhoopdry-lambda-ci --read-only --tmpfs /tmp -p 127.0.0.1:9000:8080 dhoopdry-lambda:ci
+          python scripts/smoke_lambda.py
+      - if: always()
+        run: docker rm -f dhoopdry-lambda-ci || true
   backend:
     runs-on: ubuntu-latest
     steps:
@@ -21,6 +32,25 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '22', cache: npm, cache-dependency-path: frontend/package-lock.json}
       - run: cd frontend && npm ci && npm run typecheck && npm run build && npm run contract:check
+  infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm, cache-dependency-path: infrastructure/package-lock.json}
+      - run: cd infrastructure && npm ci && npm run typecheck && npm run synth > /dev/null
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm, cache-dependency-path: frontend/package-lock.json}
+      - uses: actions/setup-java@v5
+        with: {distribution: 'temurin', java-version: '21'}
+      - run: npm ci && npm run android:sync
+        working-directory: frontend
+      - run: ./gradlew --no-daemon assembleDebug
+        working-directory: frontend/android
 
 
 

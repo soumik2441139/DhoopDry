@@ -1,0 +1,87 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReviewExistingCoreStack",
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:DescribeStacks",
+        "cloudformation:DescribeStackEvents",
+        "cloudformation:ListStackResources",
+        "cloudformation:GetTemplate",
+        "cloudformation:ListChangeSets",
+        "cloudformation:DescribeChangeSet",
+        "cloudformation:DescribeChangeSetHooks"
+      ],
+      "Resource": "arn:aws:cloudformation:ap-south-1:379795357351:stack/DhoopDryCore/e3d33880-fbe1-11f1-ba51-0affdb2eb3e3"
+    },
+    {
+      "Sid": "PrepareCoreRelease",
+      "Effect": "Allow",
+      "Action": "cloudformation:CreateChangeSet",
+      "Resource": "arn:aws:cloudformation:ap-south-1:379795357351:stack/DhoopDryCore/e3d33880-fbe1-11f1-ba51-0affdb2eb3e3",
+      "Condition": {
+        "ArnEquals": {
+          "cloudformation:RoleArn": "arn:aws:iam::379795357351:role/DhoopDryCoreCloudFormationExecution-ap-south-1"
+        },
+        "StringLike": {
+          "cloudformation:TemplateUrl": "https://cdk-hnb659fds-assets-379795357351-ap-south-1.s3.ap-south-1.amazonaws.com/dhoopdry/releases/*",
+          "cloudformation:ChangeSetName": "dhoopdry-release-*"
+        },
+        "Null": {
+          "cloudformation:ImportResourceTypes": "true"
+        },
+        "BoolIfExists": {
+          "cloudformation:DisableValidation": "false"
+        }
+      }
+    },
+    {
+      "Sid": "ApplyReviewedCoreRelease",
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:ExecuteChangeSet",
+        "cloudformation:DeleteChangeSet"
+      ],
+      "Resource": "arn:aws:cloudformation:ap-south-1:379795357351:stack/DhoopDryCore/e3d33880-fbe1-11f1-ba51-0affdb2eb3e3",
+      "Condition": {
+        "StringLike": {
+          "cloudformation:ChangeSetName": "dhoopdry-release-*"
+        }
+      }
+    },
+    {
+      "Sid": "PassDedicatedCloudFormationRole",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::379795357351:role/DhoopDryCoreCloudFormationExecution-ap-south-1",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "cloudformation.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "ReadPrepublishedReleaseTemplate",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:GetObjectVersion"],
+      "Resource": "arn:aws:s3:::cdk-hnb659fds-assets-379795357351-ap-south-1/dhoopdry/releases/*"
+    },
+    {
+      "Sid": "DecryptReleaseTemplatesThroughS3",
+      "Effect": "Allow",
+      "Action": "kms:Decrypt",
+      "Resource": "arn:aws:kms:ap-south-1:379795357351:key/72cb86e3-f2fa-476f-8a64-214ae33eddae",
+      "Condition": {
+        "StringEquals": {"kms:ViaService": "s3.ap-south-1.amazonaws.com"},
+        "StringLike": {"kms:EncryptionContext:aws:s3:arn": "arn:aws:s3:::cdk-hnb659fds-assets-379795357351-ap-south-1/dhoopdry/releases/*"}
+      }
+    },
+    {
+      "Sid": "ReadBootstrapContract",
+      "Effect": "Allow",
+      "Action": ["ssm:GetParameter", "ssm:GetParameters"],
+      "Resource": "arn:aws:ssm:ap-south-1:379795357351:parameter/cdk-bootstrap/hnb659fds/version"
+    }
+  ]
+}

@@ -9,6 +9,8 @@
 **/dist/
 **/build/
 **/.cache/
+backend/terrain-assets/
+backend/building-assets/
 *.pyc
 *.pem
 *.key
@@ -26,5 +28,6 @@
 *.tar
 *.gz
 cdk.out/
+.dhoopdry/
 backend/*.egg-info/
 *.tsbuildinfo
