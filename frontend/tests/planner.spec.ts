@@ -107,6 +107,36 @@ test("manual SkyScan", async ({ page }) => {
   await page.getByText("Apply horizon").click();
   await expect(page.getByText(/Horizon applied/)).toBeVisible();
 });
+test("camera assisted sample requires review and can be discarded", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByText(/SkyScan ·/).click();
+  await page.getByText("Calibrate Rooftop").click();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      configurable: true,
+      value: async () => new MediaStream(),
+    });
+    Object.defineProperty(window, "DeviceOrientationEvent", {
+      configurable: true,
+      value: class extends Event {},
+    });
+  });
+  await page.getByRole("button", { name: "Camera & compass" }).click();
+  await page.evaluate(() => {
+    const event = new Event("deviceorientationabsolute");
+    Object.assign(event, { absolute: true, alpha: 310, beta: 102, gamma: 0 });
+    window.dispatchEvent(event);
+  });
+  await page.getByRole("button", { name: "Use approximate reading" }).click();
+  await expect(page.getByLabel("Direction °")).toHaveValue("50");
+  await expect(page.getByLabel("Elevation °")).toHaveValue("12");
+  await expect(page.getByRole("button", { name: "Save direction" })).toBeDisabled();
+  await page.getByLabel(/I checked the suggested bearing/).check();
+  await page.getByRole("button", { name: "Save direction" }).click();
+  await expect(page.getByText(/Measured directions: 50°/)).toBeVisible();
+  await page.getByRole("button", { name: "Discard 50° measurement" }).click();
+  await expect(page.getByText(/Measured directions: 50°/)).toHaveCount(0);
+});
 test("mobile journey", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   if (process.env.SCREEN_DIR)
