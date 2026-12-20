@@ -102,3 +102,11 @@ def test_cross_tile_ray(tmp_path):
     tile(tmp_path, "Copernicus_DSM_COG_10_NEIGHBOUR_DEM", left=2.5 * STEP)
     joined = CopernicusProvider(tmp_path).terrain_horizon(boundary_point, 0, 30, 90)
     assert joined.rays[1].elevation_deg == 0 and len(joined.sources) == 2
+
+
+def test_projected_raster_cannot_be_misread_as_degrees(tmp_path):
+    tile(tmp_path)
+    with rasterio.open(tmp_path / (TILE + ".tif"), "r+") as dataset:
+        dataset.crs = "EPSG:3857"
+    with pytest.raises(ValueError, match="WGS84"):
+        CopernicusProvider(tmp_path)
