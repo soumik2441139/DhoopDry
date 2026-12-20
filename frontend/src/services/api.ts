@@ -1,3 +1,4 @@
+import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import type { components } from "../types/api.generated";
 export type S = components["schemas"];
 export type Point = S["GeoLocation"];
@@ -43,16 +44,8 @@ async function request(path: string, signal: AbortSignal, body?: unknown) {
   for (let attempt = 0; ; attempt++) {
     signal.throwIfAborted();
     try {
-      const response = await fetch(root + "/" + path, {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(40000)]),
-        ...(body
-          ? {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(body),
-            }
-          : {}),
-      });
+      const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(40000)]);
+      const response = await send(root + "/" + path, requestSignal, body);
       if (!body && !attempt && [502, 503, 504].includes(response.status)) {
         await delay(900);
         continue;
@@ -83,6 +76,29 @@ async function request(path: string, signal: AbortSignal, body?: unknown) {
     }
   }
 }
+
+async function send(url: string, signal: AbortSignal, body: unknown): Promise<Response> {
+  const method = body ? "POST" : "GET";
+  const headers = body ? { "Content-Type": "application/json" } : undefined;
+  if (Capacitor.getPlatform() !== "android") {
+    return fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined, signal });
+  }
+
+  // Only planner API calls use native networking. Browser fetch and the hosted CORS policy stay independent.
+  const response = await CapacitorHttp.request({
+    url, method, headers, data: body, disableRedirects: true,
+    connectTimeout: 8000, readTimeout: 30000, responseType: "text",
+  }).catch((cause: unknown) => {
+    signal.throwIfAborted();
+    throw new TypeError("Native forecast request failed", { cause });
+  });
+  // The native transport cannot cancel an in-flight request. Its response is ignored after abort or timeout.
+  signal.throwIfAborted();
+  const payload = typeof response.data === "string" ? response.data : JSON.stringify(response.data);
+  const empty = [204, 205, 304].includes(response.status);
+  return new Response(empty ? null : payload, { status: response.status });
+}
+
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function plan(
   body: S["AnalysisRequest"],

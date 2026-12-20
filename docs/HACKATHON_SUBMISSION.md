@@ -6,7 +6,7 @@ The official WeMakeDevs rulebook requires one submission per team through the ev
 
 **DhoopDry helps households choose where and when to hang laundry in winter.** Two spots at the same home can have different sunlight even when they share the same forecast. The planner compares drying windows for rooftop, balcony and courtyard spots using forecast temperature, humidity, wind, rain and sunlight. SkyScan records a manual horizon when the user can estimate nearby obstructions.
 
-We built a React planner on AWS Amplify and a FastAPI scientific backend on Lambda behind API Gateway. DynamoDB saves reusable SkyScan profiles and caches weather calls. Amazon Location provides the map, Amazon ECR stores the backend image, and CloudWatch gives us traces and request evidence. Open-Meteo supplies forecast weather and pvlib gives solar position. In the separately reproducible terrain quickstart, the backend reads verified Copernicus GeoTIFFs and uses directional horizon samples to reduce estimated radiation in shaded conditions.
+We built a React planner on AWS Amplify and a FastAPI scientific backend on Lambda behind API Gateway. DynamoDB saves reusable SkyScan profiles and caches weather calls. Amazon ECR stores the backend image, and CloudWatch gives us traces and request evidence. Open-Meteo supplies forecast weather and pvlib gives solar position. In the separately reproducible terrain quickstart, the backend reads verified Copernicus GeoTIFFs and uses directional horizon samples to reduce estimated radiation in shaded conditions.
 
 The score compares suitability on a fixed heuristic scale. It does not predict how long a garment will take to dry. Copernicus estimates a surface at raster scale and does not measure balcony shadows. The public staging planner demonstrates forecast and manual SkyScan today. The real DEM workflow is available in the local terrain image, and its independent field validation is pending.
 
@@ -15,14 +15,16 @@ The score compares suitability on a fixed heuristic scale. It does not predict h
 | Time | Show |
 |---|---|
 | 0:00–0:20 | Introduce a winter laundry decision and visit the public planner |
-| 0:20–1:05 | Pick a city, compare spots, and inspect humidity, wind, rain and unknown sunlight |
+| 0:20–1:05 | Use the city selector, compare spots, and inspect humidity, wind, rain and unknown sunlight |
 | 1:05–1:35 | Apply a manual SkyScan profile and explain why the recommendation can change |
 | 1:35–2:10 | Show the local real-tile demo, its terrain radiation comparison, and the explicit unavailable response |
-| 2:10–2:40 | Explain Amplify, API Gateway, Lambda, DynamoDB and Amazon Location. Close with the score and dataset limits |
+| 2:10–2:40 | Explain Amplify, API Gateway, Lambda and DynamoDB. Close with the score and dataset limits |
 
 ## Before submitting
 
 Keep the hosted demonstration and local science rehearsal clearly identified. The hosted planner can show real forecast weather and an actual user-entered SkyScan. For the local segment, the [rehearsal commands and measured run](handoff/AUTOSHADOW_BACKEND_HANDOFF.md#local-science-rehearsal) show how two controlled Copernicus surface offsets produce different hourly suitability while the overall comparison stays tied. Use the dataset credits for the real Overture footprints and Copernicus tiles. A field demo claiming automatic building-shadow agreement needs measured roof heights, compatible observer and base elevations, and observed sunlight at the demonstration spots.
+
+The current hosted job serves the city and coordinate flow. Use it for the public demo. Map picking needs an approved build with the Amazon Location style configured and a separate hosted tile check.
 
 - [ ] Confirm the public source link points at the reviewed `integration/dhoopdry` revision while `main` is held. Open the repository and revision while signed out.
 - [ ] Confirm team check-in and AWS Builder Center student verification status.

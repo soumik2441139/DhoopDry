@@ -12,7 +12,7 @@ Before final release, complete the [CDK role migration](security/CDK_REMEDIATION
 
 ## Science candidate gate
 
-The documented [local rehearsal](handoff/AUTOSHADOW_BACKEND_HANDOFF.md#local-science-rehearsal) uses real forecasts, real DSM tiles and real footprint extracts. Quantitative building-shadow acceptance still needs independently referenced observer and building elevations and measured site evidence. Staging reported healthy on December 20 with the legacy API surface. The candidate planner requires the new comparison endpoint, so verify an approved backend release before publishing the matching planner build. Any AutoShadow catalog packaged into a release needs separate data and runtime review. The existing least-privilege approval package remains the release path for IAM and stack changes.
+The documented [local rehearsal](handoff/AUTOSHADOW_BACKEND_HANDOFF.md#local-science-rehearsal) uses real forecasts, real DSM tiles and real footprint extracts. Quantitative building-shadow acceptance still needs independently referenced observer and building elevations and measured site evidence. Staging now advertises the comparison and evidence routes. Both automatic geometry sources returned an explicit unconfigured response in Delhi. Any AutoShadow catalog packaged into a release needs separate data and runtime review. The existing least-privilege approval package remains the release path for IAM and stack changes.
 
 ## Submission checklist
 
