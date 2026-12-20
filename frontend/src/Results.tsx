@@ -13,6 +13,7 @@ import { ExposureRibbons, HourlyCurves } from "./ForecastCharts";
 import { provenanceLabel } from "./provenance-label";
 import { validation, message, type S } from "./services/api";
 import { feedbackPreferences, saveFeedbackPreferences } from "./services/feedback";
+import comparisonIllustration from "./stitch-comparison.svg";
 export const date = (v: string) =>
   new Date(v).toLocaleString("en-GB", {
     month: "short",
@@ -60,18 +61,15 @@ export function Method({ data }: { data?: S["ComparisonResult"] }) {
   return (
     <section className="panel" id="evidence">
       <h1 className="screen-title">Scientific insights</h1>
-      <fieldset>
-        <legend>Interaction feedback</legend>
-        <label>
-          <input type="checkbox" checked={feedback.sounds} onChange={(event) => changeFeedback("sounds", event.target.checked)} />
-          Interaction sounds
-        </label>
-        <label>
-          <input type="checkbox" checked={feedback.haptics} onChange={(event) => changeFeedback("haptics", event.target.checked)} />
-          Haptic feedback
-        </label>
-      </fieldset>
-      {import.meta.env.VITE_BUILD_REF && <p>Build {import.meta.env.VITE_BUILD_REF}</p>}
+      <article className="stitch-method-flow">
+        <h2>How suitability is derived</h2>
+        <ul>
+          <li><strong>Weather</strong><span>{data?.weather.provenance.source || "Forecast inputs"}</span></li>
+          <li><strong>Solar position</strong><span>Modelled angles</span></li>
+          <li><strong>Horizon</strong><span>Geometry and SkyScan</span></li>
+        </ul>
+        <p>Forecast weather, available shade evidence and modelled sunlight inform the suitability estimate.</p>
+      </article>
       <h2>How the forecast works</h2>
       <p>
         Warmer, drier air, stronger wind and more received sunlight generally
@@ -86,11 +84,9 @@ export function Method({ data }: { data?: S["ComparisonResult"] }) {
         cannot guarantee dry clothes by a particular time.
       </p>
       {data && (
-        <>
-          <h3>
-            Sources · {data.model.model_version} ·{" "}
-            {data.model.validation_status}
-          </h3>
+        <article className="stitch-provenance-card">
+          <h3>Data provenance</h3>
+          <p>{data.model.model_version} · {data.model.validation_status}</p>
           <p>
             {data.uncertainty.explanation}{" "}
             {data.uncertainty.missing_inputs.join(", ")}
@@ -100,7 +96,7 @@ export function Method({ data }: { data?: S["ComparisonResult"] }) {
             <Source key={i} item={item} />
           ))}
           <p>{data.weather.quality_notes.join(" ")}</p>
-        </>
+        </article>
       )}
       <h3>Validation evidence</h3>
       {error ||
@@ -125,6 +121,18 @@ export function Method({ data }: { data?: S["ComparisonResult"] }) {
         ) : (
           <p>No validation evidence published yet.</p>
         ))}
+      <fieldset className="stitch-feedback-settings">
+        <legend>Interaction feedback</legend>
+        <label>
+          Interaction sounds
+          <input type="checkbox" checked={feedback.sounds} onChange={(event) => changeFeedback("sounds", event.target.checked)} />
+        </label>
+        <label>
+          Haptic feedback
+          <input type="checkbox" checked={feedback.haptics} onChange={(event) => changeFeedback("haptics", event.target.checked)} />
+        </label>
+      </fieldset>
+      {import.meta.env.VITE_BUILD_REF && <p>Build {import.meta.env.VITE_BUILD_REF}</p>}
     </section>
   );
 }
@@ -315,6 +323,10 @@ export function Results({
           <h2>Compare spots</h2>
           <button onClick={edit}>Edit location or spots</button>
         </div>
+        <figure className="stitch-comparison-illustration">
+          <img src={comparisonIllustration} alt="Cross-section of example buildings with sunlight reaching a rooftop and an obstruction shading a courtyard." />
+          <figcaption>Illustration of how nearby structures can change exposure.</figcaption>
+        </figure>
         <p>
           Best-window drying suitability on a 0–1 scale. Higher scores indicate
           better estimated conditions. These scores do not change with the hour
@@ -345,6 +357,19 @@ export function Results({
         <h2>
           <CalendarClock size={21} aria-hidden="true" /> {sunlight ? "Sunlight explorer" : "Hourly forecast"}
         </h2>
+        {sunlight && <SolarPath trajectory={spot.solar_trajectory ?? []} selected={position} />}
+        {!sunlight && times.length > 0 && (
+          <div className="stitch-hour-overview">
+            <article>
+              <small>Best window</small>
+              <strong>{windowStart ? date(windowStart) : "Unavailable"}</strong>
+            </article>
+            <article>
+              <small>Selected hour</small>
+              <strong>{date(new Date(times[index]).toISOString())}</strong>
+            </article>
+          </div>
+        )}
         <p className="forecast-spot">{names[spot.spot_id] || spot.spot_id}</p>
         {spot.geometry_evidence && (
           <p>
@@ -456,7 +481,6 @@ export function Results({
                 : `${measurement.format(w.precipitation_mm)} mm`}
               .
             </p>
-            {sunlight && <SolarPath trajectory={spot.solar_trajectory ?? []} selected={position} />}
             {!sunlight && <a className="inline-link" href="#sunlight">Explore sunlight</a>}
             <details className="insight-card" open={sunlight || undefined}>
               <summary>Sun position and local horizon</summary>

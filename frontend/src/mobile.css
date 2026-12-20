@@ -801,6 +801,17 @@ legend {
   margin: 0;
 }
 
+.stitch-splash-card {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(100%, 440px);
+  padding: 18px;
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
 .stitch-result-stack,
 .stitch-geometry {
   display: grid;
@@ -819,6 +830,13 @@ legend {
 .stitch-dominant-result :is(h1, h2, p),
 .stitch-result-labels h2 {
   margin-block: 0;
+}
+
+.stitch-dominant-result .window-time {
+  color: var(--amber-ink);
+  padding: 8px 10px;
+  background: var(--amber-soft);
+  border-radius: var(--control);
 }
 
 .stitch-result-labels,
@@ -988,6 +1006,105 @@ legend {
   width: 100%;
 }
 
+.stitch-method-flow,
+.stitch-provenance-card {
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-block: 12px;
+}
+
+.stitch-comparison-illustration {
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: #182b38;
+  color: #f6f4ed;
+}
+
+.stitch-comparison-illustration img {
+  display: block;
+  width: 100%;
+  max-height: 184px;
+  object-fit: contain;
+}
+
+.stitch-hour-overview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-block: 10px;
+}
+
+.stitch-hour-overview article {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  background: var(--soft);
+  padding: 10px;
+  border-radius: var(--control);
+}
+
+.stitch-hour-overview article:last-child {
+  outline: 1px solid var(--focus);
+}
+
+.stitch-method-flow {
+  background: #182b38;
+  color: #f6f4ed;
+}
+
+.stitch-method-flow h2 {
+  color: #ffcc76;
+}
+
+.stitch-method-flow ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.stitch-method-flow li {
+  display: grid;
+  gap: 4px;
+  padding: 6px;
+  background: #2b3e4d;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}
+
+.stitch-method-flow p,
+.stitch-method-flow span {
+  color: #dce9ef;
+}
+
+.stitch-provenance-card {
+  border: 1px solid var(--line);
+}
+
+.stitch-feedback-settings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  gap: 12px;
+}
+
+.stitch-feedback-settings input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+}
+
+.stitch-capture .scan-preview video {
+  width: 100%;
+  max-height: min(52svh, 500px);
+  object-fit: cover;
+}
+
 .stitch-header-title,
 .header-method svg {
   display: none;
@@ -997,6 +1114,12 @@ legend {
   body {
     font-family: "Inter Variable", sans-serif;
     font-weight: 400;
+  }
+
+  html:not(.night-theme) body {
+    background-image:
+      radial-gradient(circle at 88% 6%, rgba(244, 185, 66, 0.11), transparent 46%),
+      radial-gradient(circle at 10% 72%, rgba(91, 130, 155, 0.08), transparent 44%);
   }
 
   :is(h1, h2, h3, .stitch-header-title, .logo) {

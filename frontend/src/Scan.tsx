@@ -441,6 +441,16 @@ export function Scan({
       <legend>
         <Compass size={20} aria-hidden="true" /> Measure the skyline
       </legend>
+      <Guide
+        point={point}
+        onCapture={(heading, pitch) => {
+          a(String((Math.round(heading) + 360) % 360));
+          b(String(Math.round(pitch)));
+          setEditing(undefined);
+          markSensorDraft(true);
+          confirm(false);
+        }}
+      />
       {profile && !existing && (
         <p>
           This older profile contains interpolated angles. Make a new scan to
@@ -463,16 +473,6 @@ export function Scan({
           Measure how far above eye level the skyline appears.
         </figcaption>
       </figure>
-      <Guide
-        point={point}
-        onCapture={(heading, pitch) => {
-          a(String((Math.round(heading) + 360) % 360));
-          b(String(Math.round(pitch)));
-          setEditing(undefined);
-          markSensorDraft(true);
-          confirm(false);
-        }}
-      />
       {sensorDraft && (
         <label className="scan-confirm">
           <input

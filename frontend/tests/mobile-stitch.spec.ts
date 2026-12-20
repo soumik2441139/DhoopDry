@@ -330,6 +330,61 @@ test("browser sound and vibration respect independent feedback controls", async 
   await expect(sounds).not.toBeChecked();
 });
 
+test("Android Back returns to the previous screen and cancels an active comparison", async ({ page }) => {
+  await page.addInitScript((result) => {
+    const pending: (() => void)[] = [];
+    const calls = { exits: 0, taps: 0 };
+    Object.assign(window, {
+      androidBridge: {},
+      nativeBackTest: calls,
+      pendingNativeForecasts: pending,
+      Capacitor: {
+        PluginHeaders: [
+          { name: "App", methods: [
+            { name: "addListener", rtype: "callback" },
+            { name: "removeListener", rtype: "promise" },
+            { name: "exitApp", rtype: "promise" },
+          ] },
+          { name: "CapacitorHttp", methods: [{ name: "request", rtype: "promise" }] },
+          { name: "DhoopDryFeedback", methods: [{ name: "tap", rtype: "promise" }] },
+        ],
+        nativeCallback: (_plugin: string, _method: string, _options: unknown, callback: (data: unknown) => void) => {
+          Object.assign(window, { pressAndroidBack: () => callback({ canGoBack: true }) });
+          return "back-button-listener";
+        },
+        nativePromise: async (plugin: string, method: string) => {
+          if (plugin === "App" && method === "exitApp") calls.exits++;
+          if (plugin === "DhoopDryFeedback" && method === "tap") calls.taps++;
+          if (plugin === "CapacitorHttp") {
+            return new Promise((resolve) => pending.push(() => resolve({ status: 200, data: result })));
+          }
+        },
+      },
+    });
+  }, fixture("comparison_success"));
+
+  await page.goto("/");
+  await page.waitForFunction(() => typeof Reflect.get(window, "pressAndroidBack") === "function");
+  await page.getByRole("link", { name: "Continue to onboarding" }).click();
+  await page.getByRole("link", { name: "Continue", exact: true }).click();
+  const back = () => page.evaluate(() => Reflect.get(window, "pressAndroidBack")());
+  await back();
+  await expect(page.getByRole("heading", { name: "Same weather. Different sunlight." })).toBeVisible();
+  await page.getByRole("link", { name: "Continue", exact: true }).click();
+  await page.getByRole("link", { name: "Continue to spots" }).click();
+  await page.getByRole("button", { name: "Find drying window" }).click();
+  await expect(page.getByRole("status")).toContainText("Checking sunlight");
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "pendingNativeForecasts").length)).toBe(1);
+  await back();
+  await expect(page.getByRole("button", { name: "Find drying window" })).toBeEnabled();
+  await expect(page).toHaveURL(/#spots$/);
+  await page.evaluate(() => Reflect.get(window, "pendingNativeForecasts")[0]());
+  await expect(page.getByRole("heading", { name: "Rooftop", exact: true })).toHaveCount(0);
+  const calls = await page.evaluate(() => Reflect.get(window, "nativeBackTest"));
+  expect(calls.exits).toBe(0);
+  expect(calls.taps).toBeGreaterThan(0);
+});
+
 test("clearing and re-entering identical SkyScan readings does not report reuse", async ({
   page,
 }) => {

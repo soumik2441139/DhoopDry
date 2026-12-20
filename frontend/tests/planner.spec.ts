@@ -475,7 +475,7 @@ test("mobile journey", async ({ page }) => {
   await page.getByRole("link", { name: "Continue to spots" }).click();
   await action(page).click();
   await page.getByRole("link", { name: "Compare", exact: true }).click();
-  await expect(page.getByText("Compare spots")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Compare spots" })).toBeVisible();
   await fits();
 });
 test("planner fits narrow phones through desktop widths", async ({ page }) => {
