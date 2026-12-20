@@ -101,6 +101,15 @@ export async function validation(
       .data as S["ValidationSummary"];
   return (await request("validation/summary", signal)).data;
 }
+export async function horizonEvidence(
+  body: S["HorizonRequest"],
+  signal: AbortSignal,
+): Promise<S["HorizonEvidence"]> {
+  const { data } = await request("horizon/evidence", signal, body);
+  if (!Array.isArray(data?.rays) || !Array.isArray(data?.profile?.samples))
+    throw Error("The service returned incomplete horizon evidence.");
+  return data;
+}
 export async function scan(
   body: S["SkyScanRequest"],
   signal: AbortSignal,

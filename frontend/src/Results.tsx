@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { HorizonChart } from "./Geometry";
 import { validation, message, type S } from "./services/api";
 export const date = (v: string) =>
   new Date(v).toLocaleString("en-GB", {
@@ -171,10 +172,12 @@ export function RecommendationSummary({
 export function Results({
   data: d,
   names,
+  evidence,
   edit,
 }: {
   data: S["ComparisonResult"];
   names: Record<string, string>;
+  evidence: Record<string, S["HorizonEvidence"] | undefined>;
   edit: () => void;
 }) {
   const [id, pick] = useState(d.comparison.winner_spot_id);
@@ -209,6 +212,7 @@ export function Results({
   const hourly = spot.hourly_conditions?.find(
     (hour) => Date.parse(hour.timestamp) === times[index],
   );
+  const horizon = evidence[spot.spot_id];
   const solarStatus = hourly
     ? {
         night: "Night",
@@ -226,6 +230,8 @@ export function Results({
   );
   const metrics = [
     ["Received", sun?.incoming_radiation_wm2, " W/m²"],
+    ["Received direct", hourly?.received_direct_wm2, " W/m²"],
+    ["Received diffuse", hourly?.received_diffuse_wm2, " W/m²"],
     ["Temperature", w?.temperature_c, " °C"],
     ["Humidity", w?.relative_humidity_pct, "%"],
     ["Wind", w?.wind_speed_mps, " m/s"],
@@ -266,6 +272,7 @@ export function Results({
           forecast hours have a horizon angle.
         </p>
       )}
+      {spot.geometry_provenance && <Source item={spot.geometry_provenance} />}
       {unknownHorizon && (
         <p>
           Obstructions are unknown. This score uses an open-sky estimate and
@@ -287,7 +294,10 @@ export function Results({
                 " · Forecast radiation unavailable"}
             </p>
           ) : (
-            <p>Selected hour: weather and sunlight observations. Hourly drying suitability is unavailable.</p>
+            <p>
+              Selected hour: weather and sunlight observations. Hourly drying
+              suitability is unavailable.
+            </p>
           )}
           <div className="chart">
             {times.map((t, i) => {
@@ -338,6 +348,22 @@ export function Results({
               </article>
             ))}
           </div>
+          <details>
+            <summary>Sun position and local horizon</summary>
+            <p>
+              Solar trajectory is unavailable in this forecast. The service
+              supplies sunlight status and obstruction angles for each hour.
+            </p>
+            {hourly && (
+              <p>
+                Sunlight evaluated at {date(hourly.solar_position_timestamp)} ·{" "}
+                {hourly.horizon_angle_deg == null
+                  ? "Local horizon angle unavailable"
+                  : `Local horizon ${hourly.horizon_angle_deg.toFixed(1)}°`}
+              </p>
+            )}
+            {horizon && <HorizonChart evidence={horizon} />}
+          </details>
           <p>
             {d.weather.provenance.source} · Radiation basis ·{" "}
             {clean(d.weather.radiation_temporal_basis)}
