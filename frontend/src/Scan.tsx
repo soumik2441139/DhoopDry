@@ -2,6 +2,8 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { Camera, Compass, ScanLine } from "lucide-react";
 import { provenanceLabel } from "./provenance-label";
 import { message, scan, type S, type Point } from "./services/api";
+import { hasNativeOrientation, readNativeOrientation, skylineCandidate } from "./services/skyScan";
+import { playFeedback } from "./services/feedback";
 const cardinal = [
   { label: "North", short: "N", angle: 0 },
   { label: "East", short: "E", angle: 90 },
@@ -15,8 +17,10 @@ const emptyReading: Reading = { heading: null, pitch: null };
 
 function Guide({
   onCapture,
+  point,
 }: {
   onCapture: (azimuth: number, elevation: number) => void;
+  point: Point;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const [note, set] = useState(""),
@@ -26,6 +30,8 @@ function Guide({
   const [starting, setStarting] = useState(false);
   const stream = useRef<MediaStream | null>(null);
   const removeTrackListener = useRef<(() => void) | null>(null);
+  const stopNative = useRef<(() => Promise<void>) | null>(null);
+  const [edgeHint, setEdgeHint] = useState("");
   const generation = useRef(0);
   const previous = useRef<{
     heading: number;
@@ -38,6 +44,20 @@ function Guide({
     previous.current = null;
     read(emptyReading);
   }, []);
+  const updatePose = useCallback((heading: number, pitch: number) => {
+    const time = performance.now();
+    const last = previous.current;
+    previous.current = { heading, pitch, time };
+    const headingChange = last
+      ? Math.abs(((heading - last.heading + 540) % 360) - 180)
+      : Infinity;
+    read(
+      last && time - last.time <= staleAfterMs && headingChange <= 8 &&
+        Math.abs(pitch - last.pitch) <= 5 ? { heading, pitch } : emptyReading,
+    );
+    window.clearTimeout(expiration.current);
+    expiration.current = window.setTimeout(clearReading, staleAfterMs);
+  }, [clearReading]);
   const orientation = useCallback(
     (e: DeviceOrientationEvent) => {
       // Project the rear camera's negative device z axis using the W3C Z-X-Y
@@ -77,27 +97,14 @@ function Guide({
       if (base == null) return clearReading();
       const heading = (base + Math.atan2(east, north) / radians + 360) % 360;
       const pitch = Math.asin(-Math.cos(beta) * Math.cos(gamma)) / radians;
-      const time = performance.now();
-      const last = previous.current;
-      previous.current = { heading, pitch, time };
-      const headingChange = last
-        ? Math.abs(((heading - last.heading + 540) % 360) - 180)
-        : Infinity;
-      read(
-        last &&
-          time - last.time <= staleAfterMs &&
-          headingChange <= 8 &&
-          Math.abs(pitch - last.pitch) <= 5
-          ? { heading, pitch }
-          : emptyReading,
-      );
-      window.clearTimeout(expiration.current);
-      expiration.current = window.setTimeout(clearReading, staleAfterMs);
+      updatePose(heading, pitch);
     },
-    [clearReading],
+    [clearReading, updatePose],
   );
   const stop = useCallback(() => {
     generation.current++;
+    void stopNative.current?.();
+    stopNative.current = null;
     removeTrackListener.current?.();
     removeTrackListener.current = null;
     stream.current?.getTracks().forEach((t) => t.stop());
@@ -128,8 +135,32 @@ function Guide({
       stop();
     };
   }, [stop, clearReading]);
+  useEffect(() => {
+    if (!preview) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = 96;
+    canvas.height = 64;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return;
+    let centred = false;
+    const timer = window.setInterval(() => {
+      const frame = video.current;
+      if (!frame || frame.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !frame.videoWidth) return;
+      context.drawImage(frame, 0, 0, canvas.width, canvas.height);
+      const target = skylineCandidate(context.getImageData(0, 0, canvas.width, canvas.height));
+      const nearCentre = target != null && Math.abs(target.y - 0.5) <= 0.08;
+      if (nearCentre && !centred) playFeedback("scan-target");
+      centred = nearCentre;
+      setEdgeHint(target
+        ? nearCentre ? "Possible skyline edge near the crosshair. Inspect it before capture."
+          : target.y < 0.5 ? "Possible edge above the crosshair." : "Possible edge below the crosshair."
+        : "");
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [preview]);
   async function start() {
     setStarting(true);
+    setEdgeHint("");
     clearReading();
     const attempt = ++generation.current;
     set("");
@@ -191,6 +222,27 @@ function Guide({
         track.removeEventListener("ended", handleCameraEnded);
       video.current.srcObject = media;
       show(true);
+      if (hasNativeOrientation()) {
+        try {
+          const unsubscribe = await readNativeOrientation(point, (pose) => {
+            if (live.current && attempt === generation.current &&
+                (window.screen.orientation?.angle ?? 0) === 0) {
+              if (pose.headingAccuracy != null && pose.headingAccuracy > roughUncertainty) clearReading();
+              else updatePose(pose.heading, pose.pitch);
+            }
+          });
+          if (live.current && attempt === generation.current) {
+            stopNative.current = unsubscribe;
+            window.removeEventListener("deviceorientation", orientation);
+            window.removeEventListener("deviceorientationabsolute", orientation);
+            clearReading();
+          } else {
+            await unsubscribe();
+          }
+        } catch {
+          // Keep the existing WebView orientation or manual control available.
+        }
+      }
     } catch {
       if (live.current && attempt === generation.current) {
         stop();
@@ -249,6 +301,7 @@ function Guide({
             {reading.heading == null || reading.pitch == null
               ? "Hold upright and still for a recent compass reading, or enter angles below."
               : "Reading ready to review"}
+            {edgeHint && (" " + edgeHint)}
           </p>
           <button
             className="capture-button"
@@ -260,8 +313,10 @@ function Guide({
                 reading.pitch != null &&
                 previous.current &&
                 performance.now() - previous.current.time < staleAfterMs
-              )
+              ) {
+                playFeedback("capture");
                 onCapture(reading.heading, reading.pitch);
+              }
             }}
           >
             <ScanLine size={22} aria-hidden="true" />
@@ -371,7 +426,10 @@ export function Scan({
         },
         ctrl.current.signal,
       );
-      if (!ctrl.current.signal.aborted) save(profile);
+      if (!ctrl.current.signal.aborted) {
+        playFeedback("horizon-saved");
+        save(profile);
+      }
     } catch (e) {
       if (!ctrl.current.signal.aborted) fail(message(e));
     } finally {
@@ -406,6 +464,7 @@ export function Scan({
         </figcaption>
       </figure>
       <Guide
+        point={point}
         onCapture={(heading, pitch) => {
           a(String((Math.round(heading) + 360) % 360));
           b(String(Math.round(pitch)));

@@ -16,9 +16,9 @@ adb install -r .\app\build\outputs\apk\debug\app-debug.apk
 Pop-Location
 ```
 
-On Linux and macOS use `./gradlew assembleDebug` from `frontend/android`. `android:sync` builds the production React bundle using the staging configuration and copies it into the native project. The Gradle wrapper pins the Gradle distribution and verifies its checksum on download. The APK uses a local Android debug signature for sideloading. Android 7 or later is the native minimum. Use an updated Android System WebView with `AbortSignal.any()` support. Distribution signing and store publishing would require their own release process.
+On Linux and macOS use `./gradlew assembleDebug` from `frontend/android`. `android:sync` builds the staging React bundle and copies it into the native project. The APK uses a local Android debug signature for sideloading. Android 7 or later is the native minimum. The Android HTTP bridge and compatible request deadlines support WebViews without newer AbortSignal helpers. Use `assembleRelease` for the non-debug unsigned APK. Sign it with the owner's approved release keystore after the final integration commit. Check the exact artifact with `apksigner verify --verbose --print-certs` and `Get-FileHash -Algorithm SHA256`.
 
-The default base URL in `frontend/.env.staging` points to the existing Mumbai staging API. City selection and coordinate entry work when the basemap is unavailable. For a map-enabled APK, verify the approved provider style and native-origin restrictions independently. The browser referrer-restricted map key is specific to the hosted build.
+The default base URL in `frontend/.env.staging` points to the existing Mumbai staging API. City selection and coordinate entry work when the basemap is unavailable. A map-enabled APK needs the Android-scoped key for the exact signing certificate. The application identifies itself on map requests using its package and public certificate fingerprint. [Configuration and functional interfaces](handoff/SOUMIK_SAGNIK_FUNCTIONAL_CONTRACT.md#android-configuration)
 
 ## Physical device acceptance
 
@@ -28,7 +28,7 @@ The default base URL in `frontend/.env.staging` points to the existing Mumbai st
 4. Review at least two distinct directions, save them, and apply the profile. Compare the spots and scrub the forecast hour. Confirm that the hourly figure responds, and that the separately labelled best-window score remains fixed when scrubbing. Run the same request again to exercise profile reuse in the same planner session. Use a surveyed site or clearly identify test angles in a demonstration.
 5. Use Android Back from the preview and from results. Check that preview stops and that the planner inputs remain available. Test Home and return, and check the keyboard and system bars on a narrow screen. An Android process restart opens a fresh planner session.
 
-Camera frames stay on the device during preview. The profile request sends reviewed angles, spot location and uncertainty metadata. Device orientation is an approximate input. Verify north using the site reference, especially when the device reports a magnetic heading. The app provides no calibrated camera overlay or automatic skyline reconstruction.
+Camera frames stay on the device during preview. The profile request sends reviewed angles, spot location and uncertainty. Android uses its rotation vector and geomagnetic declination where supported. Compare readings against an independent true-north direction and known angles. The local edge detection can suggest an aiming direction. Its suggestions require confirmation. The separate solar-projection helper requires a measured field of view and calibrated orientation before overlay use.
 
 ## Record the submission
 

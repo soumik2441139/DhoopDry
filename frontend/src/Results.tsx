@@ -19,6 +19,7 @@ export const date = (v: string) =>
     timeZoneName: "short",
   });
 const clean = (s: string) => s.replaceAll("_", " ");
+const measurement = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const formatScore = (score: number | null | undefined) => {
   if (score == null) return "Unavailable";
   if (score > 0 && score < 0.005) return "<0.01";
@@ -236,6 +237,14 @@ export function Results({
   const hourly = spot.hourly_conditions?.find(
     (hour) => Date.parse(hour.timestamp) === times[index],
   );
+  const position = spot.solar_trajectory?.find(
+    (sample) => Date.parse(sample.timestamp) === Date.parse(hourly?.solar_position_timestamp ?? ""),
+  );
+  const solarDay = position && spot.solar_day_events?.find(
+    (day) => day.sunrise && day.sunset &&
+      Date.parse(day.sunrise) <= Date.parse(position.timestamp) &&
+      Date.parse(position.timestamp) <= Date.parse(day.sunset),
+  );
   const horizon = evidence[spot.spot_id];
   const solarStatus = hourly
     ? {
@@ -259,11 +268,22 @@ export function Results({
     ["Rain chance", w?.precipitation_probability_pct, "%", CloudRain],
   ] as const;
   const radiation = [
-    ["Received", sun?.incoming_radiation_wm2],
+    ["Estimated local horizontal", hourly?.estimated_local_horizontal_wm2 ?? (
+      hourly?.received_direct_wm2 != null && hourly.received_diffuse_wm2 != null
+        ? hourly.received_direct_wm2 + hourly.received_diffuse_wm2
+        : null
+    )],
+    ["Weather-based estimate · open sky for unknown shade",
+      hourly?.horizontal_fallback_wm2 ?? (hourly?.open_sky_fallback ? sun?.incoming_radiation_wm2 : null)],
     ["Received direct", hourly?.received_direct_wm2],
     ["Received diffuse", hourly?.received_diffuse_wm2],
-    ["Forecast direct", w?.direct_radiation_wm2],
-    ["Forecast diffuse", w?.diffuse_radiation_wm2],
+    ["Forecast global horizontal", w?.solar_irradiance_wm2],
+    ["Forecast direct horizontal", w?.direct_radiation_wm2],
+    ["Forecast diffuse horizontal", w?.diffuse_radiation_wm2],
+    ["Forecast direct normal", w?.direct_normal_irradiance_wm2],
+    ...(hourly?.estimated_vertical_direct_wm2 != null
+      ? [["Estimated direct on the facing vertical plane", hourly.estimated_vertical_direct_wm2] as const]
+      : []),
   ] as const;
   return (
     <>
@@ -341,7 +361,7 @@ export function Results({
             <div
               className="chart"
               role="group"
-              aria-label="Received radiation by forecast hour"
+              aria-label="Estimated horizontal radiation by forecast hour"
             >
               {times.map((t, i) => {
                 const h = samples.get(t),
@@ -350,7 +370,7 @@ export function Results({
                   <button
                     key={t}
                     tabIndex={-1}
-                    aria-label={`${date(new Date(t).toISOString())}, ${r == null ? "radiation unavailable" : `${r} watts per square metre`}`}
+                    aria-label={`${date(new Date(t).toISOString())}, ${r == null ? "radiation unavailable" : `${measurement.format(r)} watts per square metre`}`}
                     aria-pressed={i === index}
                     data-radiation={
                       r == null
@@ -382,9 +402,9 @@ export function Results({
               onChange={(e) => slide(+e.target.value)}
             />
             <p>
-              Received radiation · Gold indicates direct sun. Grey indicates
-              unknown direct sunlight. Stripes indicate missing radiation. Times
-              use your device zone.
+              Estimated horizontal radiation · Grey indicates an open-sky estimate
+              for unknown shade. Gold indicates a clear direct-sun direction.
+              Stripes indicate missing radiation. Times use your device zone.
             </p>
             <div className="weather-grid">
               {metrics.map(([name, value, unit, Icon]) => (
@@ -392,7 +412,7 @@ export function Results({
                   <Icon size={20} aria-hidden="true" />
                   <span>{name}</span>
                   <strong>
-                    {value == null ? "Unavailable" : value + unit}
+                    {value == null ? "Unavailable" : measurement.format(value) + unit}
                   </strong>
                 </article>
               ))}
@@ -401,15 +421,22 @@ export function Results({
               Forecast rain amount{" "}
               {w?.precipitation_mm == null
                 ? "unavailable"
-                : `${w.precipitation_mm} mm`}
+                : `${measurement.format(w.precipitation_mm)} mm`}
               .
             </p>
             <details className="insight-card">
               <summary>Sun position and local horizon</summary>
-              <p>
-                Solar trajectory is unavailable in this forecast. The service
-                supplies sunlight status and obstruction angles for each hour.
-              </p>
+              {position ? (
+                <p>Solar elevation {position.elevation_deg.toFixed(1)}° · Azimuth{" "}
+                  {position.azimuth_deg.toFixed(1)}° clockwise from true north.</p>
+              ) : (
+                <p>Solar trajectory is unavailable in this forecast.</p>
+              )}
+              {solarDay && (
+                <p>Sunrise {solarDay.sunrise && date(solarDay.sunrise)} · Solar noon{" "}
+                  {solarDay.solar_noon && date(solarDay.solar_noon)} · Sunset{" "}
+                  {solarDay.sunset && date(solarDay.sunset)}</p>
+              )}
               {hourly && (
                 <p>
                   Sunlight evaluated at {date(hourly.solar_position_timestamp)}{" "}
@@ -427,7 +454,7 @@ export function Results({
                       <Sun size={16} aria-hidden="true" />
                       {label}
                     </dt>
-                    <dd>{value == null ? "Unavailable" : `${value} W/m²`}</dd>
+                    <dd>{value == null ? "Unavailable" : `${measurement.format(value)} W/m²`}</dd>
                   </div>
                 ))}
               </dl>

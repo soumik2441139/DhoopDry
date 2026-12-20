@@ -33,12 +33,7 @@ export function message(e: unknown) {
   if (e instanceof TypeError)
     return "Cannot reach the service. Check your connection and try again.";
   const error = e as Partial<S["StructuredError"]>;
-  return [
-    error?.message || "Service unavailable. Try again.",
-    error?.request_id,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  return error?.message || "Service unavailable. Try again.";
 }
 async function request(path: string, signal: AbortSignal, body?: unknown) {
   const root = apiRoot(import.meta.env.VITE_BACKEND_URL, import.meta.env.DEV);
@@ -106,11 +101,19 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function plan(
   body: S["AnalysisRequest"],
   signal: AbortSignal,
+  options?: { advisor?: boolean },
 ): Promise<S["ComparisonResult"]> {
   if (import.meta.env.DEV && demo)
     return (await import("../../../fixtures/comparison_success.json"))
       .data as S["ComparisonResult"];
-  return (await request("compare", signal, body)).data;
+  const path = "compare?resolve_geometry=true" + (options?.advisor ? "&include_advisor=true" : "");
+  return (await request(path, signal, body)).data;
+}
+export async function requestAdvisor(
+  body: S["AdvisorRequest"],
+  signal: AbortSignal,
+): Promise<S["AdvisorResponse"]> {
+  return (await request("advisor", signal, body)).data;
 }
 export async function validation(
   signal: AbortSignal,

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from math import isclose
 
 import pytest
@@ -14,7 +14,7 @@ from app.schemas.generated import (
     WeatherForecast,
     WeatherHour,
 )
-from app.solar.engine import positions, sunrise_sunset
+from app.solar.engine import day_events, positions, sunrise_sunset
 
 
 def test_vpd_and_invalid_inputs():
@@ -45,6 +45,27 @@ def test_solar_reference_and_sunrise():
     assert result[1].elevation_deg < 0
     transit = sunrise_sunset(location, noon)
     assert transit.sunrise < transit.transit < transit.sunset
+
+
+def test_spa_published_reference_and_offset_equivalence():
+    # NREL/TP-560-34302 Appendix A.4. DhoopDry uses default altitude and pressure,
+    # hence the wider tolerance for apparent zenith than the SPA example itself.
+    location = GeoLocation(latitude=39.742476, longitude=-105.1786)
+    local = datetime(2003, 10, 17, 12, 30, 30, tzinfo=timezone(timedelta(hours=-7)))
+    first, second = positions(location, [local, local.astimezone(UTC)])
+    assert first == second
+    assert first.zenith_deg == pytest.approx(50.11162, abs=0.04)
+    assert first.azimuth_deg == pytest.approx(194.34024, abs=0.02)
+    assert first.zenith_deg + first.elevation_deg == pytest.approx(90)
+
+
+def test_solar_events_dateline_and_polar_night():
+    today = datetime(2026, 12, 21, 2, tzinfo=UTC)
+    day = day_events(GeoLocation(latitude=0, longitude=179), [today])[0]
+    assert day.sunrise < day.solar_noon < day.sunset
+    assert day.sunrise.date() == (today - timedelta(days=1)).date()
+    polar = day_events(GeoLocation(latitude=85, longitude=0), [today])[0]
+    assert polar.sunrise is None and polar.sunset is None
 
 
 def test_cache_key_and_expiry():

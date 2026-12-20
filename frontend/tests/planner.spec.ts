@@ -21,7 +21,7 @@ test("manual location and comparison", async ({ page }) => {
   await page.getByText("Spot names and rain shelter").click();
   await page.getByLabel("Name for Rooftop").fill("Upper roof");
   await page.getByLabel("Rain shelter at Rooftop").check();
-  await page.route("**/compare", (r) => {
+  await page.route("**/compare*", (r) => {
     const body = r.request().postDataJSON();
     expect(body.location.latitude).toBe(22);
     expect(body.spots[0]).toMatchObject({ name: "Upper roof", overhead_obstruction: "rain shelter" });
@@ -70,7 +70,7 @@ test("AutoShadow uses the matching spot and preserves unknown bearings", async (
     expect(route.request().postDataJSON()).toMatchObject({ geometry_source: "building", observer_height_m: 12 });
     return route.fulfill({ json: evidence });
   });
-  await page.route("**/compare", (route) => {
+  await page.route("**/compare*", (route) => {
     const [roof, balcony] = route.request().postDataJSON().spots;
     expect(roof.horizon_profile).toEqual(evidence.profile);
     expect(balcony.horizon_profile).toBeUndefined();
@@ -99,7 +99,7 @@ test("AutoShadow errors leave planning usable and height changes clear evidence"
       ? route.fulfill({ status: 503, json: { message: "Building catalog unavailable" } })
       : route.fulfill({ json: partialHorizon() });
   });
-  await page.route("**/compare", (route) => {
+  await page.route("**/compare*", (route) => {
     expect(route.request().postDataJSON().spots[0].horizon_profile).toBeUndefined();
     return route.fulfill({ json: sample("comparison_success") });
   });
@@ -142,7 +142,7 @@ test("a late AutoShadow response cannot apply after a city change", async ({ pag
     await pending;
     await route.fulfill({ json: partialHorizon() }).catch(() => {});
   });
-  await page.route("**/compare", (route) => {
+  await page.route("**/compare*", (route) => {
     expect(route.request().postDataJSON().spots[0].horizon_profile).toBeUndefined();
     return route.fulfill({ json: sample("comparison_success") });
   });
@@ -159,14 +159,17 @@ test("a late AutoShadow response cannot apply after a city change", async ({ pag
 test("scrubbing the hourly suitability leaves the best-window score stable", async ({
   page,
 }) => {
-  await page.route("**/compare", (route) =>
-    route.fulfill({ json: sample("comparison_success") }),
+  const forecast = sample("comparison_success");
+  for (const hour of forecast.weather.hours) hour.wind_speed_mps = 4.200000000000002;
+  await page.route("**/compare*", (route) =>
+    route.fulfill({ json: forecast }),
   );
   await action(page).click();
   const hourly = page.getByText(/Hourly drying suitability/);
   await expect(hourly).toContainText("0.75");
   await page.getByRole("slider").press("End");
   await expect(hourly).toContainText("0.85");
+  await expect(page.getByText("4.2 m/s", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("button", { name: /Rooftop · best window/ }),
   ).toContainText("0.80");
@@ -189,7 +192,7 @@ test("mobile city selection works with geolocation denied", async ({
     .getByRole("combobox", { name: "Choose a city" })
     .selectOption("Delhi");
   await expect(page.getByText(/Using the city centre/)).toBeVisible();
-  await page.route("**/compare", (route) => {
+  await page.route("**/compare*", (route) => {
     expect(route.request().postDataJSON().location).toEqual({
       latitude: 28.6139,
       longitude: 77.209,
@@ -211,7 +214,7 @@ test("ties show a shared window without selecting a winner", async ({
   json.comparison.shade_unknown = true;
   json.spots[0].relative_opportunity_score = 0.6801;
   json.spots[1].relative_opportunity_score = 0.68;
-  await page.route("**/compare", (route) => route.fulfill({ json }));
+  await page.route("**/compare*", (route) => route.fulfill({ json }));
   await action(page).click();
   await expect(page.locator("h1")).toHaveText(
     "No clear winner · shade unknown",
@@ -228,7 +231,7 @@ test("ties with different best windows display no overall time or rain chance", 
     winner_spot_id: null,
     window: null,
   });
-  await page.route("**/compare", (route) => route.fulfill({ json }));
+  await page.route("**/compare*", (route) => route.fulfill({ json }));
   await action(page).click();
   await expect(page.locator("h1")).toHaveText("No clear winner");
   await expect(page.getByText("Shared drying window")).toHaveCount(0);
@@ -249,7 +252,7 @@ for (const { title, peak, coverage, rain } of [
       chance_coverage: coverage,
       rain_possible: rain,
     };
-    await page.route("**/compare", (route) => route.fulfill({ json }));
+    await page.route("**/compare*", (route) => route.fulfill({ json }));
     await action(page).click();
     if (peak === null)
       await expect(page.getByText("Rain data unavailable")).toBeVisible();
@@ -282,7 +285,7 @@ test("deadline is timezone aware and an ineligible forecast gives no later recom
   const deadline = page.getByLabel(/Bring laundry in by/);
   await deadline.fill(cutoff);
   await expect(deadline).toHaveValue(cutoff);
-  await page.route("**/compare", (route) => {
+  await page.route("**/compare*", (route) => {
     expect(route.request().postDataJSON().desired_deadline).toBe(expected);
     return route.fulfill({ json });
   });
@@ -295,7 +298,7 @@ test("deadline is timezone aware and an ineligible forecast gives no later recom
 for (const name of ["weather_provider_failure", "missing_building_geometry"]) {
   test(name, async ({ page }) => {
     const json = sample(name);
-    await page.route("**/compare", (r) => r.fulfill({ status: 503, json }));
+    await page.route("**/compare*", (r) => r.fulfill({ status: 503, json }));
     await action(page).click();
     await expect(page.getByRole("alert")).toContainText(json.message);
     await expect(action(page)).toBeEnabled();
@@ -457,7 +460,7 @@ test("mobile journey", async ({ page }) => {
       path: process.env.SCREEN_DIR + "/mobile.png",
       fullPage: true,
     });
-  await page.route("**/compare", (r) =>
+  await page.route("**/compare*", (r) =>
     r.fulfill({ json: sample("comparison_success") }),
   );
   const fits = async () =>
@@ -506,7 +509,7 @@ if (process.env.LIVE_API)
     if (process.env.LIVE_CITY)
       await page.getByRole("combobox").selectOption(process.env.LIVE_CITY);
     const response = page.waitForResponse(
-      (r) => r.url().endsWith("/compare") && r.request().method() === "POST",
+      (r) => new URL(r.url()).pathname.endsWith("/compare") && r.request().method() === "POST",
     );
     await action(page).click();
     const r = await response;
@@ -523,11 +526,11 @@ if (process.env.LIVE_API)
 test("changing cities cancels a pending comparison", async ({ page }) => {
   let release = () => {};
   const pending = new Promise<void>((resolve) => { release = resolve; });
-  await page.route("**/compare", async (route) => {
+  await page.route("**/compare*", async (route) => {
     await pending;
     await route.abort().catch(() => {});
   });
-  const request = page.waitForRequest("**/compare");
+  const request = page.waitForRequest("**/compare*");
   await action(page).click();
   await request;
   await expect(page.getByRole("status")).toContainText("Checking sunlight");

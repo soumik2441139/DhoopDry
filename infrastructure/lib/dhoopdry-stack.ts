@@ -12,6 +12,7 @@ import * as assets from 'aws-cdk-lib/aws-ecr-assets'
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch'
 import * as scheduler from 'aws-cdk-lib/aws-scheduler'
 import * as targets from 'aws-cdk-lib/aws-scheduler-targets'
+import * as iam from 'aws-cdk-lib/aws-iam'
 
 function hostedCorsOrigins(config: string | undefined): string {
   const origins = (config || '').split(',').map(origin => origin.trim()).filter(Boolean)
@@ -51,11 +52,19 @@ export class DhoopDryStack extends Stack {
     if (terrainImage && !/^[a-f0-9]{64}$/.test(terrainRevision)) {
       throw new Error('A verified DHOOPDRY_TERRAIN_MANIFEST_SHA256 is required for the terrain image')
     }
+    const buildingImage = process.env.DHOOPDRY_ENABLE_BUILDINGS === 'true'
+    const buildingRevision = process.env.DHOOPDRY_BUILDING_CATALOG_SHA256 || ''
+    if (buildingImage && !/^[a-f0-9]{64}$/.test(buildingRevision)) {
+      throw new Error('A verified DHOOPDRY_BUILDING_CATALOG_SHA256 is required for the buildings image')
+    }
+    const imageTarget = terrainImage ? (buildingImage ? 'combined' : 'terrain') : (buildingImage ? 'buildings' : 'standard')
     const logGroup = new logs.LogGroup(this, 'ApiLogs', { retention: logs.RetentionDays.ONE_WEEK })
     const fn = new lambda.DockerImageFunction(this, 'ApiFunction', { code: lambda.DockerImageCode.fromImageAsset(path.join(__dirname, '../../backend'),
-      { platform: assets.Platform.LINUX_AMD64, target: terrainImage ? 'terrain' : 'standard',
-        exclude: terrainImage ? [] : ['terrain-assets', 'terrain-assets/**'],
-        buildArgs: { BUILDKIT_INLINE_CACHE: '0', ...(terrainImage ? { TERRAIN_MANIFEST_SHA256: terrainRevision } : {}) } }),
+      { platform: assets.Platform.LINUX_AMD64, target: imageTarget,
+        exclude: [...(terrainImage ? [] : ['terrain-assets', 'terrain-assets/**']),
+          ...(buildingImage ? [] : ['building-assets', 'building-assets/**'])],
+        buildArgs: { BUILDKIT_INLINE_CACHE: '0', ...(terrainImage ? { TERRAIN_MANIFEST_SHA256: terrainRevision } : {}),
+          ...(buildingImage ? { BUILDING_CATALOG_SHA256: buildingRevision } : {}) } }),
       memorySize: 1024, timeout: Duration.seconds(25), architecture: lambda.Architecture.X86_64,
       environment: { APP_ENV: 'production', S3_CACHE_BUCKET: cache.bucketName, S3_TERRAIN_BUCKET: terrain.bucketName,
         DYNAMODB_PROFILES_TABLE: profiles.tableName, DYNAMODB_WEATHER_CACHE_TABLE: weather.tableName,
@@ -64,6 +73,33 @@ export class DhoopDryStack extends Stack {
       tracing: lambda.Tracing.ACTIVE })
     profiles.grantReadWriteData(fn)
     weather.grantReadWriteData(fn)
+    if (process.env.DHOOPDRY_ENABLE_ADVISOR === 'true') {
+      fn.addEnvironment('AI_ADVISOR_ENABLED', 'true')
+      const profile = process.env.DHOOPDRY_BEDROCK_PROFILE_ARN
+      if (profile) {
+        const match = /^arn:aws:bedrock:([a-z0-9-]+):(\d{12}):inference-profile\/([a-z0-9.:-]+)$/.exec(profile)
+        const models = (process.env.DHOOPDRY_BEDROCK_DESTINATION_ARNS || '').split(',').filter(Boolean)
+        if (!match || match[1] !== this.region || match[2] !== this.account || !models.length ||
+            models.some(model => {
+              const destination = /^arn:aws:bedrock:[a-z0-9-]+::foundation-model\/([a-z0-9.:-]+)$/.exec(model)
+              return !destination || !match[3].endsWith('.' + destination[1])
+            })) {
+          throw new Error('Advisor requires the exact approved AWS inference profile and its matching destination models')
+        }
+        fn.addEnvironment('BEDROCK_REGION', this.region)
+        fn.addEnvironment('BEDROCK_MODEL_ID', profile)
+        for (const name of ['AI_INPUT_USD_PER_MILLION', 'AI_OUTPUT_USD_PER_MILLION']) {
+          const configured = process.env[name]
+          if (configured && /^\d+(\.\d+)?$/.test(configured)) fn.addEnvironment(name, configured)
+        }
+        fn.addToRolePolicy(new iam.PolicyStatement({ actions: ['bedrock:InvokeModel'], resources: [profile] }))
+        fn.addToRolePolicy(new iam.PolicyStatement({
+          actions: ['bedrock:InvokeModel'],
+          resources: models,
+          conditions: { StringEquals: { 'bedrock:InferenceProfileArn': profile } },
+        }))
+      }
+    }
     const api = new apigw.LambdaRestApi(this, 'Api', { handler: fn, proxy: true,
       deployOptions: { stageName: 'staging', tracingEnabled: true, metricsEnabled: true, throttlingRateLimit: 2, throttlingBurstLimit: 4 } })
     const dashboard = new cloudwatch.Dashboard(this, 'RuntimeDashboard')

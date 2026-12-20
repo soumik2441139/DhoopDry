@@ -13,6 +13,8 @@ Amplify hosts the React planner. API Gateway invokes a FastAPI Lambda container 
 
 The backend combines local solar position from pvlib with direct and diffuse radiation and an optional directional horizon. It ranks daylight windows using temperature, humidity, wind, radiation and rain on a fixed heuristic scale, `X / (X + 4)`. A spot with no horizon gets a clearly labeled estimate with unknown obstructions. The Copernicus surface model includes buildings and vegetation at its raster scale and cannot resolve individual balcony shadows. The score has no measured drying-time or textile moisture calibration. See the [scientific methodology](docs/SCIENTIFIC_MODEL.md).
 
+The science release candidate exposes the solar trajectory and distinguishes locally adjusted irradiance from the open-sky estimate. A disabled-by-default Advisor API explains the existing comparison. Bedrock can order server-authored reasons when the account, model and routing have been approved and verified. The public demo uses the existing deterministic comparison. [Science rehearsal](docs/SCIENCE_RELEASE_REHEARSAL.md) · [Advisor implementation and release runbook](docs/AI_ADVISOR.md)
+
 ## Run locally
 
 From `backend`, run `python -m pip install -e ".[dev]"` and `uvicorn app.main:app --reload`. From `frontend`, run `npm ci` and `npm run dev`. The development client defaults to the local API on port 8000. OpenAPI docs are at `/docs`.

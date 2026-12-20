@@ -10,3 +10,6 @@ terrain-assets/*
 !terrain-assets/tiles
 terrain-assets/tiles/*
 !terrain-assets/tiles/*.tif
+building-assets/*
+!building-assets/catalog.json
+!building-assets/ATTRIBUTION.txt

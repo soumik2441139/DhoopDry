@@ -9,7 +9,10 @@ import {
 import type { FeatureCollection, LineString } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Point, S } from "./services/api";
-import { mapStyleUrl } from "./services/mapConfig";
+import { androidMaps, mapStyleUrl } from "./services/mapConfig";
+import { androidMapRequest, isLocationMapsResource, registerAndroidMapTransport } from "./services/androidMap";
+
+if (androidMaps) registerAndroidMapTransport();
 
 const shadeLayer = "dhoopdry-shade-directions";
 function directions(
@@ -101,21 +104,19 @@ export default function SpotMap({
         transformRequest: (resource) => {
           const key = import.meta.env.VITE_AMAZON_LOCATION_API_KEY;
           const u = new URL(resource, window.location.href);
-          if (
-            key &&
-            u.protocol === "https:" &&
-            /^maps\.geo\.[a-z0-9-]+\.(?:amazonaws\.com|api\.aws)$/.test(
-              u.hostname,
-            )
-          ) {
+          if (isLocationMapsResource(u)) {
+            if (androidMaps) return { url: androidMapRequest(u) };
+            if (!key) return { url: resource };
             u.searchParams.set("key", key);
             return { url: u.href };
           }
           return { url: resource };
         },
       });
-      m.on("error", () =>
-        set("Some map data is unavailable. You can still use coordinates."),
+      m.on("error", (event) =>
+        set(event.error?.message === "Map authorization denied"
+          ? "Map authorization failed. Use coordinates or update the approved mobile map key."
+          : "Some map data is unavailable. You can still use coordinates."),
       );
       m.on("click", (e) =>
         callback.current?.({

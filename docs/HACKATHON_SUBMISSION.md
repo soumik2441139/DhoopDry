@@ -24,12 +24,26 @@ The score compares suitability on a fixed heuristic scale. It does not predict h
 
 Keep the hosted demonstration and local science rehearsal clearly identified. The hosted planner can show real forecast weather and an actual user-entered SkyScan. For the local segment, the [rehearsal commands and measured run](handoff/AUTOSHADOW_BACKEND_HANDOFF.md#local-science-rehearsal) show how two controlled Copernicus surface offsets produce different hourly suitability while the overall comparison stays tied. Use the dataset credits for the real Overture footprints and Copernicus tiles. A field demo claiming automatic building-shadow agreement needs measured roof heights, compatible observer and base elevations, and observed sunlight at the demonstration spots.
 
-The current hosted job serves the city and coordinate flow. Use it for the public demo. Map picking needs an approved build with the Amazon Location style configured and a separate hosted tile check.
+The hosted demo serves the city and coordinate flow. Job #5 rendered Amazon Location map tiles in Chromium. Lead with the household decision and a real comparison. A strong extended demo can apply a reviewed skyline profile to one spot and show how the hourly estimate changes with the same forecast. Keep the physical Android demo and optional Bedrock feature out of the public claims until verified. [Science rehearsal](SCIENCE_RELEASE_REHEARSAL.md)
+
+**Write-up disclosure**
+
+We used OpenAI Codex for implementation and verification and Google Stitch for mobile design references. Soumik led the backend, model, AWS integration and release. Sagnik owns the frontend and mobile design, geospatial visualization and its integration tests. Atanu owns provider collaboration and scientific field validation. [Team responsibilities](../TEAM_RESPONSIBILITIES.md)
+
+### Judge's review
+
+| Official criterion | Assessment and demo priority |
+| --- | --- |
+| Idea and impact | A concrete winter household decision. Lead with rooftop versus balcony on the same morning. Show one score change attributable to shade and explain what the user can act on. |
+| Built on AWS | Amplify, API Gateway, Lambda, DynamoDB and Amazon Location each serve a product workflow. Show the live AWS-hosted result and keep the architecture explanation to one diagram. |
+| Design and usability | City entry and two preselected spots make the hosted flow straightforward. Keep detailed provenance one interaction away. |
+| Execution | The live weather and map path works. Missing geometry and a tie are correctly reported. The strongest additional evidence would be a photograph and independent skyline reading from the same site alongside the forecast result. |
+| Demo video | Start with the decision, then a live run and a measured-versus-estimated explanation. One credible case makes the scientific contribution clearer than a tour of all features. |
 
 - [ ] Confirm the public source link points at the reviewed `integration/dhoopdry` revision while `main` is held. Open the repository and revision while signed out.
 - [ ] Confirm team check-in and AWS Builder Center student verification status.
 - [ ] Record the demo with the [Copernicus attribution notice](../fixtures/COPERNICUS_NOTICE.txt), upload it to YouTube, and verify the public or unlisted URL while signed out.
-- [ ] Copy the short write-up into the official team submission form and include the public repository and video links. Include the [staging planner](https://staging.dqfbmvkz2zy41.amplifyapp.com) where the form permits.
+- [ ] Copy the short write-up and coding-tool disclosure into the official team submission form and include the public repository and video links. Include the [staging planner](https://staging.dqfbmvkz2zy41.amplifyapp.com) where the form permits.
 - [ ] Submit once per team before the event deadline and retain the confirmation.
 
-The demo video and submission confirmation are pending team action. See the [release gate](RELEASE_GATE.md) for engineering readiness and [dataset attribution](https://registry.opendata.aws/copernicus-dem/) for the terrain demonstration.
+The captioned hosted demo has been captured locally. Upload, signed-out playback and the submission receipt remain team actions. See the [release gate](RELEASE_GATE.md) for engineering readiness and [dataset attribution](https://registry.opendata.aws/copernicus-dem/) for the terrain demonstration.

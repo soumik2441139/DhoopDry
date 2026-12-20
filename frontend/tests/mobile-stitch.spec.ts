@@ -24,7 +24,7 @@ test("Stitch navigation preserves setup, result, and selected forecast hour", as
   const processing = new Promise<void>((resolve) => {
     finish = resolve;
   });
-  await page.route("**/compare", async (route) => {
+  await page.route("**/compare*", async (route) => {
     await processing;
     await route.fulfill({ json: fixture("comparison_success") });
   });
@@ -290,7 +290,7 @@ test("welcome art, rain alerts, and unknown radiation remain legible in night th
   const comparison = fixture("comparison_success");
   comparison.comparison.window.rain.rain_possible = true;
   comparison.spots[0].hourly_exposure[0].sunlit = null;
-  await page.route("**/compare", (route) =>
+  await page.route("**/compare*", (route) =>
     route.fulfill({ json: comparison }),
   );
   await page.goto("/");
@@ -316,7 +316,7 @@ test("welcome art, rain alerts, and unknown radiation remain legible in night th
   expect(await contrast(alert)).toBeGreaterThanOrEqual(4.5);
   await screenshot(page, "768-night-rain-alert");
   const chart = page.getByRole("group", {
-    name: "Received radiation by forecast hour",
+    name: "Estimated horizontal radiation by forecast hour",
   });
   const unknown = chart.locator('[data-radiation="unknown"]').first();
   await expect(unknown).toBeVisible();
