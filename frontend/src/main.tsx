@@ -1,6 +1,6 @@
 import { Scan } from "./Scan";
 import { lazy, Suspense } from "react";
-import { Results, Method, date } from "./Results";
+import { Results, Method, RecommendationSummary } from "./Results";
 const SpotMap = lazy(() => import("./Map"));
 import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -40,7 +40,7 @@ function App() {
       balcony: "4",
       yard: "1",
     });
-  const [result, show] = useState<S["AnalysisResult"]>(),
+  const [result, show] = useState<S["ComparisonResult"]>(),
     [busy, status] = useState(""),
     [error, fail] = useState("");
   const [pins, pin] = useState<Record<string, Point>>({}),
@@ -49,6 +49,7 @@ function App() {
     [method, explain] = useState(false);
   const [profiles, apply] = useState<Record<string, S["SkyScanProfile"]>>({}),
     [scanning, focus] = useState("");
+  const [deadline, setDeadline] = useState("");
   const active = useRef<AbortController | null>(null);
   const location: Point = {
     latitude: Number(coords[0]),
@@ -75,7 +76,7 @@ function App() {
   function locate() {
     reset();
     if (!navigator.geolocation)
-      return fail("Location unavailable. Select a city or enter coordinates.");
+      return fail("Location unavailable. Choose a city or enter coordinates.");
     const c = (active.current = new AbortController());
     status("Locating…");
     navigator.geolocation.getCurrentPosition(
@@ -89,7 +90,7 @@ function App() {
       () => {
         if (!c.signal.aborted) {
           status("");
-          fail("Location unavailable. Select a city or enter coordinates.");
+          fail("Location unavailable. Choose a city or enter coordinates.");
         }
       },
       { timeout: 10000 },
@@ -109,16 +110,23 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [busy]);
   const chosen = spots.filter((s) => ids.includes(s.id));
-  async function run() {
+  async function run(submittedDeadline: string) {
     reset();
     focus("");
+    setDeadline(submittedDeadline);
     const c = (active.current = new AbortController());
     status("Checking sunlight and weather…");
     try {
+      const deadlineDate = submittedDeadline
+        ? new Date(submittedDeadline)
+        : null;
+      if (deadlineDate && !Number.isFinite(deadlineDate.getTime()))
+        throw Error("Enter a valid date and time for the cutoff.");
       const data = await plan(
         {
           location,
           forecast_hours: 24,
+          desired_deadline: deadlineDate?.toISOString(),
           spots: chosen.map((s) => ({
             spot_id: s.id,
             name: s.name,
@@ -135,11 +143,8 @@ function App() {
           })),
         },
         c.signal,
-        (t) => {
-          if (!c.signal.aborted) status(t);
-        },
       );
-      if (!data?.recommendation || !data.weather?.hours || !data.spots?.length)
+      if (!data?.comparison || !data.weather?.hours || !data.spots?.length)
         throw Error("Incomplete forecast. Try again.");
       if (!c.signal.aborted) show(data);
     } catch (e) {
@@ -177,44 +182,24 @@ function App() {
           <>
             <section className="hero">
               <div>
-                <small>
-                  {result ? "Best drying window" : "Laundry planner"}
-                </small>
-                <h1 tabIndex={-1}>
-                  {result ? (
-                    chosen.find((s) => s.id === result.recommendation.spot_id)
-                      ?.name || result.recommendation.spot_id
-                  ) : (
-                    <>
+                {result ? (
+                  <RecommendationSummary
+                    comparison={result.comparison}
+                    names={Object.fromEntries(spots.map((s) => [s.id, s.name]))}
+                  />
+                ) : (
+                  <>
+                    <small>Laundry planner</small>
+                    <h1 tabIndex={-1}>
                       Find your best
                       <br />
                       drying window.
-                    </>
-                  )}
-                </h1>
-                {result ? (
-                  <>
-                    <h2>
-                      {date(result.recommendation.window_start)} –{" "}
-                      {new Date(
-                        result.recommendation.window_start,
-                      ).toDateString() ===
-                      new Date(result.recommendation.window_end).toDateString()
-                        ? new Date(
-                            result.recommendation.window_end,
-                          ).toLocaleTimeString("en-GB", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })
-                        : date(result.recommendation.window_end)}
-                    </h2>
-                    <p>{result.recommendation.explanation}</p>
+                    </h1>
+                    <p>
+                      Compare sunlight, wind and rain across your drying spots
+                      for the next 24 hours.
+                    </p>
                   </>
-                ) : (
-                  <p>
-                    Compare sunlight, wind and rain across your drying spots for
-                    the next 24 hours.
-                  </p>
                 )}
               </div>
             </section>
@@ -229,7 +214,9 @@ function App() {
                 className="panel"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  run();
+                  run(
+                    String(new FormData(e.currentTarget).get("deadline") ?? ""),
+                  );
                 }}
               >
                 <div className="columns">
@@ -238,9 +225,10 @@ function App() {
                       <MapPin />
                       Your location
                     </h2>
+                    <label htmlFor="planner-city">Choose a city</label>
                     <div className="flex gap-2">
                       <select
-                        aria-label="Location"
+                        id="planner-city"
                         value={city}
                         onChange={(e) =>
                           move(
@@ -354,6 +342,23 @@ function App() {
                         ))}
                       </div>
                     </details>
+                    <label>
+                      Bring laundry in by (optional)
+                      <input
+                        type="datetime-local"
+                        name="deadline"
+                        defaultValue={deadline}
+                        aria-describedby="deadline-hint"
+                        onInput={(event) => {
+                          reset();
+                          setDeadline(event.currentTarget.value);
+                        }}
+                      />
+                    </label>
+                    <p id="deadline-hint">
+                      Uses your device’s time zone. Only windows that end by
+                      this time are considered.
+                    </p>
                   </section>
                 </div>
                 <button type="button" onClick={() => map(!mapped)}>

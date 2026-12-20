@@ -2,24 +2,27 @@
 import logging
 import os
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from math import isfinite
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import ValidationError
+from pydantic import AwareDatetime, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from app.cache.aws import CacheStorageError, DynamoWeatherCache
 from app.core.profiles import ProfileStorageError, repository_from_environment
-from app.horizon.engine import angle_at, profile, sky_view_factor
+from app.horizon.engine import MAX_SKYSCAN_GAP, SPARSE_SKYSCAN_MODEL, angle_at, profile, sky_view_factor
 from app.horizon.terrain import TerrainService, TerrainUnavailable
 from app.schemas.generated import (
     AnalysisRequest,
     AnalysisResult,
+    ComparisonResult,
     GeoLocation,
+    HorizonEvidence,
     HorizonProfile,
     HorizonRequest,
     ObstructionSample,
@@ -138,7 +141,7 @@ def horizon(request: Request, body: HorizonRequest):
             or len(body.obstruction_samples or []) > 72):
         return failure(request, "invalid_horizon_configuration", "Geometry request exceeds processing limits", 422)
     if body.geometry_source == "building":
-        return failure(request, "missing_geometry", "Building-scale geometry is unavailable", 503)
+        return building_horizon(request, body, detailed=False)
     if body.geometry_source == "terrain" or (body.geometry_source == "combined" and not body.obstruction_samples):
         try:
             return app.state.terrain.horizon(body)
@@ -160,24 +163,69 @@ def horizon(request: Request, body: HorizonRequest):
         return failure(request, "invalid_horizon_configuration", "Invalid directional samples", 422)
 
 
+@app.post("/api/v1/horizon/evidence", response_model=HorizonEvidence)
+def horizon_evidence(request: Request, body: HorizonRequest):
+    if body.geometry_source != "building":
+        return failure(request, "invalid_horizon_configuration", "Directional evidence requires AutoShadow", 422)
+    return building_horizon(request, body, detailed=True)
+
+
+def building_horizon(request: Request, body: HorizonRequest, *, detailed: bool):
+    # Native libraries load only on an explicit AutoShadow request.
+    from app.horizon.autoshadow.provider import BuildingsUnavailable
+    from app.horizon.autoshadow.service import configured_service
+
+    try:
+        service = configured_service(os.getenv("DHOOPDRY_BUILDING_CATALOG", ""))
+        result = service.evidence(body, app.state.terrain)
+        return result if detailed else result.profile
+    except BuildingsUnavailable as exc:
+        return failure(request, "missing_geometry", str(exc), 503)
+    except ValueError as exc:
+        return failure(request, "invalid_horizon_configuration", str(exc), 422)
+
+
 @app.post("/api/v1/skyscan/profile", response_model=SkyScanProfile)
-def skyscan(request: Request, body: SkyScanRequest):
+def skyscan(
+    request: Request, body: SkyScanRequest, preserve_gaps: bool = False, measured_at: AwareDatetime | None = None,
+):
     if not 3 <= len(body.samples) <= 72:
         return failure(request, "invalid_horizon_configuration", "Three to 72 directional samples are required", 422)
+    if not isfinite(body.measurement_uncertainty_deg):
+        return failure(request, "invalid_horizon_configuration", "Measurement uncertainty must be finite", 422)
     try:
         horizon_profile = profile(body.samples, source="skyscan")
-    except ValueError:
-        return failure(request, "invalid_horizon_configuration", "Duplicate directional samples", 422)
+    except ValueError as exc:
+        return failure(request, "invalid_horizon_configuration", str(exc), 422)
     warnings = ["Smartphone measurement uncertainty is user supplied and unvalidated"]
     azimuths = [sample.azimuth_deg for sample in horizon_profile.samples]
     gaps = [(right - left) % 360 for left, right in zip(azimuths, azimuths[1:] + [azimuths[0]])]
-    if max(gaps) > 90:
-        warnings.append("Directional coverage has gaps wider than 90 degrees; interpolation is uncertain")
+    incomplete = max(gaps) > MAX_SKYSCAN_GAP
     measured = horizon_profile.samples
-    horizon_profile.samples = [ObstructionSample(azimuth_deg=float(az), elevation_deg=angle_at(measured, az))
-                               for az in range(0, 360, 5)]
-    horizon_profile.resolution_deg = 5
-    horizon_profile.sky_view_factor = sky_view_factor(horizon_profile.samples)
+    gridded = [ObstructionSample(azimuth_deg=float(az), elevation_deg=angle_at(measured, az))
+               for az in range(0, 360, 5)] if not (preserve_gaps and incomplete) else []
+    if preserve_gaps:
+        if measured_at and measured_at > datetime.now(UTC) + timedelta(minutes=5):
+            return failure(request, "invalid_horizon_configuration", "SkyScan measurement time is in the future", 422)
+        horizon_profile.samples = [
+            sample.model_copy(update={
+                "uncertainty_deg": max(body.measurement_uncertainty_deg, sample.uncertainty_deg or 0),
+            }) for sample in measured
+        ]
+        horizon_profile.model_version = SPARSE_SKYSCAN_MODEL
+        horizon_profile.geometry_provenance.details = (
+            f"User-supplied skyline angles. Measured: {measured_at.isoformat() if measured_at else 'unspecified'}. "
+            f"Orientation calibration {'supplied by user' if body.orientation_calibration else 'unspecified'}."
+        )
+    else:
+        horizon_profile.samples = gridded
+        horizon_profile.resolution_deg = 5
+    horizon_profile.sky_view_factor = sky_view_factor(gridded)
+    if incomplete:
+        gap_message = ("SkyScan has unmeasured arcs wider than 90 degrees" if preserve_gaps else
+                       "Directional coverage has gaps wider than 90 degrees; interpolation is uncertain")
+        warnings.append(gap_message)
+        horizon_profile.missing_data = [gap_message]
     identifier = app.state.profiles.create(horizon_profile)
     if body.measurement_uncertainty_deg > 5:
         warnings.append("High angular measurement uncertainty")
@@ -189,6 +237,15 @@ def skyscan(request: Request, body: SkyScanRequest):
 
 @app.post("/api/v1/analyze", response_model=AnalysisResult)
 async def analyze(request: Request, body: AnalysisRequest):
+    return await run_analysis(request, body, compare_spots=False)
+
+
+@app.post("/api/v1/compare", response_model=ComparisonResult)
+async def compare(request: Request, body: AnalysisRequest):
+    return await run_analysis(request, body, compare_spots=True)
+
+
+async def run_analysis(request: Request, body: AnalysisRequest, *, compare_spots: bool):
     if not 1 <= len(body.spots) <= 8 or len({s.spot_id for s in body.spots}) != len(body.spots):
         return failure(request, "invalid_horizon_configuration", "One to eight unique spots are required", 422)
     if any(spot.horizon_profile and len(spot.horizon_profile.samples) > 360 for spot in body.spots):
@@ -199,7 +256,7 @@ async def analyze(request: Request, body: AnalysisRequest):
             if stored is None:
                 return failure(request, "missing_geometry", "Horizon profile reference is unavailable", 404)
             spot.horizon_profile = stored
-    if request.headers.get("prefer", "").strip().lower() == "respond-async" and app.state.jobs:
+    if not compare_spots and request.headers.get("prefer", "").strip().lower() == "respond-async" and app.state.jobs:
         try:
             accepted = await run_in_threadpool(app.state.jobs.submit, body, request.headers.get("idempotency-key", ""))
         except ValueError:
@@ -210,16 +267,19 @@ async def analyze(request: Request, body: AnalysisRequest):
     forecast, cache_status = await app.state.weather.forecast(body.location, body.forecast_hours)
     app.state.last_weather_success = datetime.now(UTC)
     try:
-        return await run_in_threadpool(compute_analysis, body, forecast, cache_status)
+        return await run_in_threadpool(compute_analysis, body, forecast, cache_status, compare_spots=compare_spots)
     except (ValueError, ValidationError):
         return failure(request, "missing_weather_data", "Insufficient data for a daylight recommendation", 503)
 
 
-def compute_analysis(body: AnalysisRequest, forecast: WeatherForecast, cache_status: str) -> AnalysisResult:
+def compute_analysis(
+    body: AnalysisRequest, forecast: WeatherForecast, cache_status: str, *, compare_spots: bool = False,
+) -> AnalysisResult | ComparisonResult:
     # Keep pvlib and its numerical dependencies off the health and weather startup path.
     from app.drying.engine import analyze as analyze_spots
+    from app.drying.engine import compare as compare_spot_windows
 
-    return analyze_spots(body, forecast, cache_status)
+    return (compare_spot_windows if compare_spots else analyze_spots)(body, forecast, cache_status)
 
 
 @app.get("/api/v1/jobs/{job_id}")

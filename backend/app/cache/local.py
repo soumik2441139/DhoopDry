@@ -2,7 +2,9 @@
 import hashlib
 import json
 import time
+from collections import OrderedDict
 from dataclasses import dataclass
+from threading import Lock
 from typing import Any
 
 import h3
@@ -26,15 +28,23 @@ class Entry:
 
 
 class LocalCache:
-    def __init__(self) -> None:
-        self.entries: dict[str, Entry] = {}
+    def __init__(self, max_entries: int = 128) -> None:
+        self.entries: OrderedDict[str, Entry] = OrderedDict()
+        self.max_entries = max_entries
+        self.lock = Lock()
 
     def get(self, key: str) -> Any | None:
-        entry = self.entries.get(key)
-        if entry is None or time.time() >= entry.expires_at:
-            self.entries.pop(key, None)
-            return None
-        return entry.value
+        with self.lock:
+            entry = self.entries.get(key)
+            if entry is None or time.monotonic() >= entry.expires_at:
+                self.entries.pop(key, None)
+                return None
+            self.entries.move_to_end(key)
+            return entry.value
 
     def put(self, key: str, value: Any, ttl_seconds: int) -> None:
-        self.entries[key] = Entry(value, time.time() + ttl_seconds)
+        with self.lock:
+            self.entries[key] = Entry(value, time.monotonic() + ttl_seconds)
+            self.entries.move_to_end(key)
+            if len(self.entries) > self.max_entries:
+                self.entries.popitem(last=False)

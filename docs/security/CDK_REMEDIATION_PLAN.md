@@ -2,6 +2,8 @@
 
 Status: local approval package. Account `379795357351`, region `ap-south-1`. The running `DhoopDryCore` stack uses the original CDK CloudFormation service role with `AdministratorAccess`. Its deployment role can pass that role and mutate CloudFormation stacks outside DhoopDry. While the administrator service role is bound to DhoopDry, permission to operate the stack can convey use of that role even without a new PassRole check. [CloudFormation service roles](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-iam-servicerole.html)
 
+December 20 read-only recheck: the stack was `UPDATE_COMPLETE` and still bound to the original bootstrap execution role. IAM listed `AdministratorAccess` on that role and directly attached to both existing users named below. The candidate science branch makes no infrastructure source changes. Strict local CDK synthesis succeeded. The reviewed policy documents and rollback procedure remain the approval package.
+
 ## Proposed roles and responsibilities
 
 | Role | Exact ARN | Access |

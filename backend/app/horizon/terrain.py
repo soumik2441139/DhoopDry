@@ -13,7 +13,7 @@ from threading import Lock
 from typing import Protocol
 
 from app.cache.local import key_for
-from app.geo.providers.interface import GeoFailure, GeoPoint, SourceMetadata
+from app.geo.providers.interface import ElevationSample, GeoFailure, GeoPoint, SourceMetadata
 from app.horizon.catalog import verify_catalog
 from app.horizon.engine import sky_view_factor
 from app.schemas.generated import CacheStatus, DataProvenance, HorizonProfile, HorizonRequest, ObstructionSample
@@ -43,6 +43,10 @@ class TerrainResult(Protocol):
 
 
 class TerrainProvider(Protocol):
+    def discover(self, point: GeoPoint) -> list[SourceMetadata]: ...
+
+    def sample_elevation(self, dataset_id: str, point: GeoPoint) -> ElevationSample: ...
+
     def terrain_horizon(
         self, point: GeoPoint, observer_height_m: float, radius_m: float,
         azimuth_step_deg: int, radial_step_m: float,
@@ -83,6 +87,13 @@ class TerrainService:
         return cls(lambda: load_copernicus(directory, revision), revision)
 
     def horizon(self, request: HorizonRequest) -> HorizonProfile:
+        return self._horizon(request)
+
+    def horizon_for_observer(self, request: HorizonRequest, elevation_m: float, datum: str) -> HorizonProfile:
+        """Align the existing DSM observer offset to independent absolute elevation evidence."""
+        return self._horizon(request, absolute_observer=(elevation_m, datum))
+
+    def _horizon(self, request: HorizonRequest, absolute_observer: tuple[float, str] | None = None) -> HorizonProfile:
         if self.factory is None:
             raise TerrainUnavailable("Terrain data is not configured")
         step = int(request.azimuth_resolution_deg)
@@ -95,7 +106,7 @@ class TerrainService:
 
         key = key_for("terrain-profile-v1", {
             "model": MODEL_VERSION, "manifest": self.revision, "height_reference": "surface",
-            "point": (request.location.latitude, request.location.longitude),
+            "point": (request.location.latitude, request.location.longitude), "absolute_observer": absolute_observer,
             "height_m": request.observer_height_m, "radius_m": radius,
             "azimuth_step_deg": step, "radial_step_m": spacing,
         })
@@ -115,16 +126,30 @@ class TerrainService:
                     self.init_failed = True
                     raise TerrainUnavailable("Terrain provider could not initialize") from None
             try:
+                point = GeoPoint(request.location.latitude, request.location.longitude)
+                height = request.observer_height_m
+                if absolute_observer is not None:
+                    elevation, datum = absolute_observer
+                    sources = self.provider.discover(point)
+                    if len(sources) != 1 or sources[0].vertical_datum != datum:
+                        raise TerrainUnavailable("DSM observer elevation datum or cell is unavailable")
+                    sample = self.provider.sample_elevation(sources[0].dataset_id, point)
+                    if sample.failure or sample.elevation_m_asl is None or sample.metadata.vertical_datum != datum:
+                        raise TerrainUnavailable("DSM observer cell elevation is unavailable")
+                    height = elevation - sample.elevation_m_asl
+                    if not isfinite(height) or height < 0:
+                        raise TerrainUnavailable("Observer is below the sampled DSM surface")
                 result = self.provider.terrain_horizon(
-                    GeoPoint(request.location.latitude, request.location.longitude),
-                    request.observer_height_m, radius, step, spacing,
+                    point, height, radius, step, spacing,
                 )
-                profile = self._profile(result, step, radius, spacing)
+                profile = self._profile(result, step, radius, spacing, absolute_observer)
             except TerrainUnavailable:
                 raise
             except Exception as exc:  # noqa: BLE001 - translate native and adapter failures at this boundary
                 LOGGER.warning("terrain_read_failed category=%s", type(exc).__name__)
                 raise TerrainUnavailable("Terrain data could not be read", retryable=True) from None
+            if len(profile.samples) != 360 // step:
+                return profile.model_copy(update={"cache_status": CacheStatus.bypass})
             self.profiles[key] = profile
             if len(self.profiles) > 64:
                 self.profiles.popitem(last=False)
@@ -132,25 +157,35 @@ class TerrainService:
         finally:
             self.lock.release()
 
-    def _profile(self, result: TerrainResult, step: int, radius: float, spacing: float) -> HorizonProfile:
+    def _profile(
+        self, result: TerrainResult, step: int, radius: float, spacing: float,
+        absolute_observer: tuple[float, str] | None = None,
+    ) -> HorizonProfile:
         failures = [failure for failure in (result.failure, *(ray.failure for ray in result.rays)) if failure]
-        if failures:
+        if result.failure or (failures and absolute_observer is None):
             raise TerrainUnavailable("Complete terrain coverage is unavailable for this site and radius",
                                      retryable=any(failure.retryable for failure in failures))
         expected = set(range(0, 360, step))
         if (not result.sources or len(result.rays) != len(expected)
                 or {ray.azimuth_deg for ray in result.rays} != expected
-                or any(ray.elevation_deg is None or not isfinite(ray.elevation_deg) for ray in result.rays)):
+                or (absolute_observer is None and any(
+                    ray.elevation_deg is None or not isfinite(ray.elevation_deg) for ray in result.rays
+                ))):
             raise TerrainUnavailable("A complete terrain horizon is unavailable")
         samples = [
             ObstructionSample(azimuth_deg=ray.azimuth_deg, elevation_deg=ray.elevation_deg)
             for ray in sorted(result.rays, key=lambda ray: ray.azimuth_deg)
+            if ray.failure is None and ray.elevation_deg is not None and isfinite(ray.elevation_deg)
         ]
         sources = result.sources
         first = sources[0]
-        if any((source.source, source.vertical_datum) != (first.source, first.vertical_datum) for source in sources):
+        if ((absolute_observer is not None and first.vertical_datum != absolute_observer[1])
+                or any((source.source, source.vertical_datum) != (first.source, first.vertical_datum)
+                       for source in sources)):
             raise TerrainUnavailable("Terrain sources have incompatible provenance")
         ids = ", ".join(sorted({source.dataset_id for source in sources}))
+        height_reference = ("Observer elevation is aligned to the DSM datum by a sampled surface offset."
+                            if absolute_observer else "Observer height is above the sampled DSM surface.")
         provenance = DataProvenance(
             classification="dataset_estimated", source=first.source,
             retrieved_at=max(datetime.fromisoformat(source.retrieved_at) for source in sources),
@@ -159,12 +194,13 @@ class TerrainService:
             dataset_age_hours=(max(source.age_hours for source in sources)
                                if all(source.age_hours is not None for source in sources) else None),
             details=(f"Tiles: {ids}. Manifest SHA-256: {self.revision}. Vertical datum: {first.vertical_datum}. "
-                     f"Observer height is above the sampled DSM surface. Radius {radius:g} m, "
+                     f"{height_reference} Radius {radius:g} m, "
                      f"radial spacing {spacing:g} m. {result.uncertainty}"),
         )
         return HorizonProfile(
             samples=samples, geometry_provenance=provenance, resolution_deg=step,
-            sky_view_factor=sky_view_factor(samples),
-            missing_data=["building-scale, balcony and overhead obstructions"],
+            sky_view_factor=sky_view_factor(samples) if len(samples) == len(expected) else None,
+            missing_data=["building-scale, balcony and overhead obstructions"]
+            + (["incomplete DSM rays"] if len(samples) < len(expected) else []),
             cache_status="miss", model_version=MODEL_VERSION,
         )
