@@ -143,16 +143,18 @@ export function Geometry({
   request,
   evidence,
   unavailable,
+  invalidated,
   save,
 }: {
   name: string;
   request: S["HorizonRequest"] | undefined;
   evidence: S["HorizonEvidence"] | undefined;
   unavailable?: string;
+  invalidated?: boolean;
   save: (evidence: S["HorizonEvidence"] | undefined) => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ message: string; missing: boolean }>();
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
 
@@ -162,12 +164,20 @@ export function Geometry({
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
-    setError("");
+    setError(undefined);
     try {
       const result = await horizonEvidence(request, controller.signal);
       if (!controller.signal.aborted) save(result);
     } catch (reason) {
-      if (!controller.signal.aborted) setError(message(reason));
+      if (!controller.signal.aborted)
+        setError({
+          message: message(reason),
+          missing:
+            typeof reason === "object" &&
+            reason !== null &&
+            "code" in reason &&
+            reason.code === "missing_geometry",
+        });
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -176,6 +186,23 @@ export function Geometry({
   return (
     <section aria-label={`${name} shade evidence`} className="geometry-spot">
       <h3>{name}</h3>
+      {!busy && !error && !evidence && !unavailable && (
+        <p className="evidence-status">
+          {invalidated
+            ? "Spot details changed. Check shade again for this spot."
+            : "Surroundings have not been checked."}
+        </p>
+      )}
+      {!busy && evidence && !error && (
+        <p className="evidence-status">
+          {evidence.rays.every((ray) => ray.elevation_deg != null) &&
+          evidence.rays.length
+            ? "Directional evidence available"
+            : evidence.profile.samples.length
+              ? "Partial directional evidence"
+              : "No supported directions"}
+        </p>
+      )}
       <button type="button" disabled={!request || busy} onClick={check}>
         Check automatic shade for {name}
       </button>
@@ -183,8 +210,10 @@ export function Geometry({
       {busy && <p role="status">Checking surroundings for {name}…</p>}
       {error && (
         <p role="alert">
-          Automatic shade unavailable. {error} You can continue with SkyScan or
-          weather estimates.
+          {error.missing
+            ? "Detailed shade is unavailable here."
+            : "The shade check failed. You can retry."}{" "}
+          {error.message} You can continue with SkyScan or weather estimates.
         </p>
       )}
       {evidence && (

@@ -1,9 +1,19 @@
 import { lazy, Suspense } from "react";
 import { Results, Method, RecommendationSummary } from "./Results";
 import { Geometry } from "./Geometry";
+import {
+  forecastSection,
+  MobileHeader,
+  MobileNavigation,
+  useSection,
+  type Section,
+} from "./MobileShell";
 const SpotMap = lazy(() => import("./Map"));
 const Scan = lazy(() =>
   import("./Scan").then((module) => ({ default: module.Scan })),
+);
+const HorizonReview = lazy(() =>
+  import("./Scan").then((module) => ({ default: module.HorizonReview })),
 );
 import { useState, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -17,9 +27,11 @@ import {
   Check,
   ArrowRight,
   SlidersHorizontal,
+  ScanLine,
 } from "lucide-react";
 import "@fontsource-variable/manrope";
 import "./style.css";
+import "./mobile.css";
 import { demo, plan, message, type S, type Point } from "./services/api";
 const spots = [
   { id: "roof", name: "Rooftop", type: "rooftop", icon: House },
@@ -35,6 +47,9 @@ const cities: Record<string, number[]> = {
   Chandigarh: [30.7333, 76.7794],
 };
 function App() {
+  const [section, go] = useSection();
+  const method = section === "evidence";
+  const returnSection = useRef<Section>("welcome");
   const [city, citySet] = useState("Bhubaneswar"),
     [coords, setCoords] = useState(cities.Bhubaneswar.map(String));
   const [ids, select] = useState(["roof", "balcony"]),
@@ -48,8 +63,7 @@ function App() {
     [error, fail] = useState("");
   const [pins, pin] = useState<Record<string, Point>>({}),
     [target, aim] = useState(""),
-    [mapped, map] = useState(false),
-    [method, explain] = useState(false);
+    [mapped, map] = useState(false);
   const [profiles, apply] = useState<Record<string, S["SkyScanProfile"]>>({}),
     [scanning, focus] = useState("");
   const [deadline, setDeadline] = useState("");
@@ -58,6 +72,8 @@ function App() {
   const [evidence, setEvidence] = useState<
     Record<string, S["HorizonEvidence"] | undefined>
   >({});
+  const [invalidated, setInvalidated] = useState<Record<string, boolean>>({});
+  const [positionAccuracy, setPositionAccuracy] = useState<number>();
   const active = useRef<AbortController | null>(null);
   const location: Point = {
     latitude: Number(coords[0]),
@@ -76,11 +92,23 @@ function App() {
     reset();
     apply({});
     setEvidence({});
+    setInvalidated({});
     focus("");
     pin({});
     aim("");
     citySet(name);
     setCoords(p);
+    setPositionAccuracy(undefined);
+  }
+  function invalidateSpot(id: string) {
+    if (evidence[id] || profiles[id])
+      setInvalidated((current) => ({ ...current, [id]: true }));
+    setEvidence((current) => ({ ...current, [id]: undefined }));
+    apply((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(([spotId]) => spotId !== id),
+      ),
+    );
   }
   function locate() {
     reset();
@@ -90,11 +118,14 @@ function App() {
     status("Locating…");
     navigator.geolocation.getCurrentPosition(
       (p) => {
-        if (!c.signal.aborted)
+        if (!c.signal.aborted) {
           move(
             "",
             [p.coords.latitude, p.coords.longitude].map((n) => n.toFixed(6)),
           );
+          if (Number.isFinite(p.coords.accuracy))
+            setPositionAccuracy(p.coords.accuracy);
+        }
       },
       () => {
         if (!c.signal.aborted) {
@@ -164,343 +195,390 @@ function App() {
       );
       if (!data?.comparison || !data.weather?.hours || !data.spots?.length)
         throw Error("Incomplete forecast. Try again.");
-      if (!c.signal.aborted) show(data);
+      if (!c.signal.aborted) {
+        show(data);
+        go("recommendation");
+      }
     } catch (e) {
       if (!c.signal.aborted) fail(message(e));
     } finally {
       if (!c.signal.aborted) status("");
     }
   }
+  const viewingForecast = Boolean(result && forecastSection(section));
   useEffect(() => {
-    if (result) document.querySelector("h1")?.focus();
-  }, [result]);
+    if (result && section === "recommendation")
+      document.querySelector<HTMLElement>("#recommendation h1")?.focus();
+    if (section !== "shade") focus("");
+  }, [result, section]);
   return (
     <>
-      <header>
-        <div className="wrap flex items-center justify-between">
-          <b className="logo">
-            <Sun />
-            DhoopDry
-          </b>
-          <button onClick={() => explain(!method)}>
-            {method ? "Back to planner" : "Method & evidence"}
-          </button>
-        </div>
-      </header>
-      <main className="wrap">
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
+      <MobileHeader
+        method={method}
+        onMethod={() => {
+          if (method) go(returnSection.current);
+          else {
+            returnSection.current = section;
+            go("evidence");
+          }
+        }}
+      />
+      <main className="wrap app-main" id="main-content" tabIndex={-1}>
         {demo && (
           <p role="alert">
             Synthetic development example · Fixed rooftop and balcony results,
             unrelated to your inputs
           </p>
         )}
-        {method ? (
-          <Method data={result} />
-        ) : (
-          <>
-            <section className="hero">
-              <div>
-                {result ? (
-                  <RecommendationSummary
-                    comparison={result.comparison}
-                    names={names}
-                  />
-                ) : (
-                  <>
-                    <small>Laundry planner</small>
-                    <h1 tabIndex={-1}>
-                      Find your best
-                      <br />
-                      drying window.
-                    </h1>
-                    <p>
-                      Compare sunlight, wind and rain across your drying spots
-                      for the next 24 hours.
-                    </p>
-                  </>
-                )}
+        {method && <Method data={result} />}
+        {result && (
+          <div hidden={!viewingForecast}>
+            <section className="hero recommendation-card" id="recommendation">
+              <div className="recommendation-content">
+                <RecommendationSummary
+                  comparison={result.comparison}
+                  names={names}
+                />
+                <a className="action-link" href="#comparison">
+                  See spot comparison{" "}
+                  <ArrowRight size={18} aria-hidden="true" />
+                </a>
+              </div>
+              <div className="recommendation-symbol" aria-hidden="true">
+                <Sun />
               </div>
             </section>
-            {result ? (
-              <Results
-                data={result}
-                names={names}
-                evidence={evidence}
-                edit={reset}
-              />
-            ) : (
-              <form
-                className="panel"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  run(
-                    String(new FormData(e.currentTarget).get("deadline") ?? ""),
-                  );
-                }}
-              >
-                <div className="columns">
-                  <section>
-                    <h2>
-                      <MapPin />
-                      Your location
-                    </h2>
-                    <label htmlFor="planner-city">Choose a city</label>
+            <Results
+              data={result}
+              names={names}
+              evidence={evidence}
+              edit={() => go("spots")}
+            />
+          </div>
+        )}
+        {!method && !viewingForecast && (
+          <>
+            <section className="hero welcome-card" id="welcome">
+              <div>
+                <small>Winter laundry planner</small>
+                <h1 tabIndex={-1}>
+                  Same weather.
+                  <br />
+                  Different sunlight.
+                </h1>
+                <p>
+                  Compare drying spots and find the best time to hang your
+                  laundry using local weather and available shade information.
+                </p>
+                <a className="action-link" href="#location">
+                  Plan a drying window{" "}
+                  <ArrowRight size={18} aria-hidden="true" />
+                </a>
+              </div>
+            </section>
+            <form
+              className="planner"
+              onSubmit={(e) => {
+                e.preventDefault();
+                run(
+                  String(new FormData(e.currentTarget).get("deadline") ?? ""),
+                );
+              }}
+            >
+              <div className="planner-grid">
+                <section
+                  className="panel"
+                  id="location"
+                  aria-labelledby="location-title"
+                >
+                  <h2 id="location-title">
+                    <MapPin />
+                    Your location
+                  </h2>
+                  <label htmlFor="planner-city">Choose a city</label>
+                  <div className="flex gap-2">
+                    <select
+                      id="planner-city"
+                      value={city}
+                      onChange={(e) =>
+                        move(
+                          e.target.value,
+                          cities[e.target.value]?.map(String) || coords,
+                        )
+                      }
+                    >
+                      {Object.keys(cities).map((k) => (
+                        <option key={k}>{k}</option>
+                      ))}
+                      <option value="">Coordinates</option>
+                    </select>
+                    <button
+                      type="button"
+                      className="locate-button"
+                      onClick={locate}
+                    >
+                      <LocateFixed />
+                      Locate me
+                    </button>
+                  </div>
+                  {city ? (
+                    <p>
+                      Using the city centre. For a precise location, select
+                      Coordinates or use Locate me.
+                    </p>
+                  ) : (
                     <div className="flex gap-2">
-                      <select
-                        id="planner-city"
-                        value={city}
-                        onChange={(e) =>
-                          move(
-                            e.target.value,
-                            cities[e.target.value]?.map(String) || coords,
-                          )
-                        }
-                      >
-                        {Object.keys(cities).map((k) => (
-                          <option key={k}>{k}</option>
-                        ))}
-                        <option value="">Coordinates</option>
-                      </select>
-                      <button type="button" onClick={locate}>
-                        <LocateFixed />
-                        Locate me
-                      </button>
-                    </div>
-                    {city ? (
-                      <p>
-                        Using the city centre. For a precise location, select
-                        Coordinates or use Locate me.
-                      </p>
-                    ) : (
-                      <div className="flex gap-2">
-                        {["Latitude", "Longitude"].map((n, i) => (
-                          <label key={n}>
-                            {n}
-                            <input
-                              type="number"
-                              required
-                              step="any"
-                              min={i ? -180 : -90}
-                              max={i ? 180 : 90}
-                              value={coords[i]}
-                              onChange={(e) =>
-                                move(
-                                  "",
-                                  coords.map((v, j) =>
-                                    i === j ? e.target.value : v,
-                                  ),
-                                )
-                              }
-                            />
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-                  <section>
-                    <h2>
-                      <House />
-                      Drying spots
-                    </h2>
-                    <div className="flex gap-2">
-                      {spots.map((s) => (
-                        <button
-                          type="button"
-                          className="spot"
-                          key={s.id}
-                          aria-pressed={ids.includes(s.id)}
-                          onClick={() => {
-                            reset();
-                            focus("");
-                            aim("");
-                            select(
-                              ids.includes(s.id)
-                                ? ids.filter((i) => i !== s.id)
-                                : [...ids, s.id],
-                            );
-                          }}
-                        >
-                          <s.icon />
-                          {s.name}
-                          {ids.includes(s.id) && <Check size={14} />}
-                        </button>
+                      {["Latitude", "Longitude"].map((n, i) => (
+                        <label key={n}>
+                          {n}
+                          <input
+                            type="number"
+                            required
+                            step="any"
+                            min={i ? -180 : -90}
+                            max={i ? 180 : 90}
+                            value={coords[i]}
+                            onChange={(e) =>
+                              move(
+                                "",
+                                coords.map((v, j) =>
+                                  i === j ? e.target.value : v,
+                                ),
+                              )
+                            }
+                          />
+                        </label>
                       ))}
                     </div>
+                  )}
+                  <button
+                    type="button"
+                    className="map-toggle"
+                    onClick={() => map(!mapped)}
+                    aria-expanded={mapped}
+                    aria-controls={mapped && valid ? "spot-map" : undefined}
+                  >
+                    <MapPin size={18} aria-hidden="true" />
+                    {mapped ? "Hide map" : "Choose on map"}
+                  </button>
+                  {positionAccuracy != null && positionAccuracy > 100 && (
+                    <p>
+                      Your device estimates accuracy within{" "}
+                      {Math.round(positionAccuracy)} m. Confirm the pin or enter
+                      coordinates for a more precise location.
+                    </p>
+                  )}
+                  {mapped && (
+                    <a href="#spot-map" className="inline-link">
+                      Go to map and pins
+                    </a>
+                  )}
+                </section>
+                <section
+                  className="panel"
+                  id="spots"
+                  aria-labelledby="spots-title"
+                >
+                  <h2 id="spots-title">
+                    <House />
+                    Drying spots
+                  </h2>
+                  <div className="flex gap-2">
+                    {spots.map((s) => (
+                      <button
+                        type="button"
+                        className="spot"
+                        key={s.id}
+                        aria-pressed={ids.includes(s.id)}
+                        onClick={() => {
+                          reset();
+                          focus("");
+                          aim("");
+                          if (ids.includes(s.id)) invalidateSpot(s.id);
+                          select(
+                            ids.includes(s.id)
+                              ? ids.filter((i) => i !== s.id)
+                              : [...ids, s.id],
+                          );
+                        }}
+                      >
+                        <s.icon />
+                        {s.name}
+                        {ids.includes(s.id) && <Check size={14} />}
+                      </button>
+                    ))}
+                  </div>
+                  <details>
+                    <summary>
+                      <SlidersHorizontal size={16} />
+                      Spot heights above ground (m)
+                    </summary>
+                    <div className="flex gap-2">
+                      {chosen.map((s) => (
+                        <label key={s.id}>
+                          {s.name}
+                          <input
+                            type="number"
+                            min="0"
+                            max="1000"
+                            step="any"
+                            required
+                            value={heights[s.id]}
+                            onChange={(e) => {
+                              reset();
+                              focus("");
+                              invalidateSpot(s.id);
+                              setHeight({
+                                ...heights,
+                                [s.id]: e.target.value,
+                              });
+                            }}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </details>
+                  {chosen.length > 0 && (
                     <details>
-                      <summary>
-                        <SlidersHorizontal size={16} />
-                        Spot heights above ground (m)
-                      </summary>
-                      <div className="flex gap-2">
-                        {chosen.map((s) => (
-                          <label key={s.id}>
-                            {s.name}
+                      <summary>Spot names and rain shelter</summary>
+                      <p>
+                        A shelter changes the rain estimate. Measure the horizon
+                        with SkyScan to account for a roof that also blocks
+                        sunlight.
+                      </p>
+                      {chosen.map((s) => (
+                        <fieldset key={s.id}>
+                          <legend>{s.name}</legend>
+                          <label>
+                            Name for {s.name}
                             <input
-                              type="number"
-                              min="0"
-                              max="1000"
-                              step="any"
-                              required
-                              value={heights[s.id]}
+                              maxLength={60}
+                              value={spotNames[s.id] ?? ""}
+                              placeholder={s.name}
                               onChange={(e) => {
                                 reset();
-                                focus("");
-                                setEvidence((current) => ({
-                                  ...current,
-                                  [s.id]: undefined,
-                                }));
-                                apply(
-                                  Object.fromEntries(
-                                    Object.entries(profiles).filter(
-                                      ([id]) => id !== s.id,
-                                    ),
-                                  ),
-                                );
-                                setHeight({
-                                  ...heights,
+                                rename({
+                                  ...spotNames,
                                   [s.id]: e.target.value,
                                 });
                               }}
                             />
                           </label>
-                        ))}
-                      </div>
+                          <label className="scan-confirm">
+                            <input
+                              type="checkbox"
+                              checked={sheltered[s.id] ?? false}
+                              onChange={(e) => {
+                                reset();
+                                setSheltered({
+                                  ...sheltered,
+                                  [s.id]: e.target.checked,
+                                });
+                              }}
+                            />{" "}
+                            Rain shelter at {s.name}
+                          </label>
+                        </fieldset>
+                      ))}
                     </details>
-                    {chosen.length > 0 && (
-                      <details>
-                        <summary>Spot names and rain shelter</summary>
-                        <p>
-                          A shelter changes the rain estimate. Measure the
-                          horizon with SkyScan to account for a roof that also
-                          blocks sunlight.
-                        </p>
-                        {chosen.map((s) => (
-                          <fieldset key={s.id}>
-                            <legend>{s.name}</legend>
-                            <label>
-                              Name for {s.name}
-                              <input
-                                maxLength={60}
-                                value={spotNames[s.id] ?? ""}
-                                placeholder={s.name}
-                                onChange={(e) => {
-                                  reset();
-                                  rename({
-                                    ...spotNames,
-                                    [s.id]: e.target.value,
-                                  });
-                                }}
-                              />
-                            </label>
-                            <label className="scan-confirm">
-                              <input
-                                type="checkbox"
-                                checked={sheltered[s.id] ?? false}
-                                onChange={(e) => {
-                                  reset();
-                                  setSheltered({
-                                    ...sheltered,
-                                    [s.id]: e.target.checked,
-                                  });
-                                }}
-                              />{" "}
-                              Rain shelter at {s.name}
-                            </label>
-                          </fieldset>
-                        ))}
-                      </details>
-                    )}
-                    <label>
-                      Bring laundry in by (optional)
-                      <input
-                        type="datetime-local"
-                        name="deadline"
-                        defaultValue={deadline}
-                        aria-describedby="deadline-hint"
-                        onInput={(event) => {
-                          reset();
-                          setDeadline(event.currentTarget.value);
-                        }}
-                      />
-                    </label>
-                    <p id="deadline-hint">
-                      Uses your device’s time zone. Only windows that end by
-                      this time are considered.
-                    </p>
-                  </section>
-                </div>
-                <button type="button" onClick={() => map(!mapped)}>
-                  {mapped ? "Hide map" : "Choose on map"}
-                </button>
-                {mapped && valid && (
-                  <section className="mt-4">
-                    <label>
-                      Place a pin for
-                      <select
-                        value={target}
-                        onChange={(e) => aim(e.target.value)}
-                      >
-                        <option value="">
-                          Forecast location (resets spots)
+                  )}
+                  <label>
+                    Bring laundry in by (optional)
+                    <input
+                      type="datetime-local"
+                      name="deadline"
+                      defaultValue={deadline}
+                      aria-describedby="deadline-hint"
+                      onInput={(event) => {
+                        reset();
+                        setDeadline(event.currentTarget.value);
+                      }}
+                    />
+                  </label>
+                  <p id="deadline-hint">
+                    Uses your device’s time zone. Only windows that end by this
+                    time are considered.
+                  </p>
+                </section>
+              </div>
+              {mapped && valid && (
+                <section className="panel map-panel" id="spot-map">
+                  <h2>
+                    <MapPin aria-hidden="true" /> Confirm your map pins
+                  </h2>
+                  <label>
+                    Place a pin for
+                    <select
+                      value={target}
+                      onChange={(e) => aim(e.target.value)}
+                    >
+                      <option value="">Forecast location (resets spots)</option>
+                      {chosen.map((s) => (
+                        <option value={s.id} key={s.id}>
+                          {s.name}
                         </option>
-                        {chosen.map((s) => (
-                          <option value={s.id} key={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <p>
-                      Tap the map to place a pin. All spots share regional
-                      weather. Pins alone cannot determine shadows.
-                    </p>
-                    <Suspense fallback="Loading map…">
-                      <SpotMap
-                        point={location}
-                        shade={
-                          mappedEvidence
-                            ? {
-                                point: pins[target] ?? location,
-                                evidence: mappedEvidence,
-                              }
-                            : undefined
+                      ))}
+                    </select>
+                  </label>
+                  <p>
+                    Tap the map to place a pin. All spots share regional
+                    weather. Pins alone cannot determine shadows.
+                  </p>
+                  <Suspense fallback="Loading map…">
+                    <SpotMap
+                      point={location}
+                      activePin={
+                        chosen.find((spot) => spot.id === target)?.name
+                      }
+                      shade={
+                        mappedEvidence
+                          ? {
+                              point: pins[target] ?? location,
+                              evidence: mappedEvidence,
+                            }
+                          : undefined
+                      }
+                      pins={Object.fromEntries(
+                        chosen
+                          .filter((s) => pins[s.id])
+                          .map((s) => [s.name, pins[s.id]]),
+                      )}
+                      onPick={(p) => {
+                        if (!target)
+                          move("", [String(p.latitude), String(p.longitude)]);
+                        else {
+                          reset();
+                          focus("");
+                          invalidateSpot(target);
+                          pin({ ...pins, [target]: p });
                         }
-                        pins={Object.fromEntries(
-                          chosen
-                            .filter((s) => pins[s.id])
-                            .map((s) => [s.name, pins[s.id]]),
-                        )}
-                        onPick={(p) => {
-                          if (!target)
-                            move("", [String(p.latitude), String(p.longitude)]);
-                          else {
-                            reset();
-                            focus("");
-                            setEvidence((current) => ({
-                              ...current,
-                              [target]: undefined,
-                            }));
-                            apply(
-                              Object.fromEntries(
-                                Object.entries(profiles).filter(
-                                  ([id]) => id !== target,
-                                ),
-                              ),
-                            );
-                            pin({ ...pins, [target]: p });
-                          }
-                        }}
-                      />
-                    </Suspense>
-                    {chosen.map((s) => (
-                      <p key={s.id}>
-                        {s.name} ·{" "}
-                        {(pins[s.id] || location).latitude.toFixed(5)},{" "}
-                        {(pins[s.id] || location).longitude.toFixed(5)}
-                      </p>
-                    ))}
-                  </section>
-                )}
+                      }}
+                    />
+                  </Suspense>
+                  {chosen.map((s) => (
+                    <p key={s.id}>
+                      {s.name} · {(pins[s.id] || location).latitude.toFixed(5)},{" "}
+                      {(pins[s.id] || location).longitude.toFixed(5)}
+                    </p>
+                  ))}
+                </section>
+              )}
+              <section
+                className="panel shade-panel"
+                id="shade"
+                aria-labelledby="shade-title"
+              >
+                <h2 id="shade-title">
+                  <ScanLine aria-hidden="true" /> Shade assessment
+                </h2>
+                <p>
+                  Check nearby obstructions or measure the skyline where you
+                  hang your laundry. You can also continue using weather
+                  estimates.
+                </p>
                 {!demo && valid && chosen.length > 0 && (
                   <details className="mt-4">
                     <summary>AutoShadow · Check nearby obstructions</summary>
@@ -545,6 +623,7 @@ function App() {
                               : undefined
                           }
                           evidence={evidence[s.id]}
+                          invalidated={invalidated[s.id]}
                           unavailable={
                             manual &&
                             manual.horizon.model_version !==
@@ -554,6 +633,10 @@ function App() {
                           }
                           save={(updated) => {
                             reset();
+                            setInvalidated((current) => ({
+                              ...current,
+                              [s.id]: false,
+                            }));
                             setEvidence((current) => ({
                               ...current,
                               [s.id]: updated,
@@ -572,20 +655,39 @@ function App() {
                 >
                   <summary>SkyScan · Calibrate a horizon</summary>
                   {chosen.map((s) => (
-                    <div key={s.id}>
+                    <div key={s.id} className="scan-spot">
                       <button
                         className="my-2"
                         type="button"
                         onClick={() => {
                           reset();
-                          focus(scanning === s.id ? "" : s.id);
+                          if (scanning === s.id) focus("");
+                          else {
+                            go("shade");
+                            focus(s.id);
+                          }
                         }}
                       >
                         {scanning === s.id ? "Close" : "Calibrate"} {s.name}
                       </button>
                       {profiles[s.id] && (
-                        <p>
-                          Horizon applied. {profiles[s.id].warnings.join(" ")}{" "}
+                        <div className="saved-horizon">
+                          <p>
+                            Horizon applied. {profiles[s.id].warnings.join(" ")}
+                          </p>
+                          <details>
+                            <summary>
+                              Review {s.name.toLowerCase()} horizon
+                            </summary>
+                            <Suspense
+                              fallback={<p>Opening the saved horizon…</p>}
+                            >
+                              <HorizonReview
+                                key={profiles[s.id].profile_id}
+                                profile={profiles[s.id]}
+                              />
+                            </Suspense>
+                          </details>
                           <button
                             type="button"
                             onClick={() => {
@@ -605,7 +707,7 @@ function App() {
                           >
                             Remove horizon
                           </button>
-                        </p>
+                        </div>
                       )}
                       {valid && scanning === s.id && (
                         <Suspense
@@ -613,6 +715,7 @@ function App() {
                         >
                           <Scan
                             point={pins[s.id] || location}
+                            profile={profiles[s.id]}
                             save={(p) => {
                               reset();
                               setEvidence((current) => ({
@@ -628,41 +731,50 @@ function App() {
                     </div>
                   ))}
                 </details>
-                {error && <p role="alert">{error}</p>}
-                <div className="actions">
-                  {busy ? (
-                    <>
-                      <span role="status">{busy}</span>
-                      <button type="button" onClick={reset}>
-                        Cancel
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <p>
-                        {ids.length
-                          ? ids.length +
-                            " selected · Check the default heights before planning."
-                          : "Select a drying spot."}
-                      </p>
-                      <button
-                        disabled={
-                          !ids.length ||
-                          !valid ||
-                          chosen.some((s) => !heights[s.id])
-                        }
-                        className="primary"
-                      >
-                        Find drying window <ArrowRight />
-                      </button>
-                    </>
-                  )}
-                </div>
-              </form>
-            )}
+              </section>
+              {error && <p role="alert">{error}</p>}
+              <div
+                className="actions panel analysis-actions"
+                id="analysis-actions"
+              >
+                {busy ? (
+                  <>
+                    <span role="status">{busy}</span>
+                    {busy !== "Locating…" && (
+                      <div className="analysis-progress" aria-hidden="true">
+                        <i />
+                      </div>
+                    )}
+                    <button type="button" onClick={reset}>
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      {ids.length
+                        ? ids.length +
+                          " selected · Check the default heights before planning."
+                        : "Select a drying spot."}
+                    </p>
+                    <button
+                      disabled={
+                        !ids.length ||
+                        !valid ||
+                        chosen.some((s) => !heights[s.id])
+                      }
+                      className="primary"
+                    >
+                      Find drying window <ArrowRight />
+                    </button>
+                  </>
+                )}
+              </div>
+            </form>
           </>
         )}
       </main>
+      <MobileNavigation section={section} result={Boolean(result)} />
     </>
   );
 }
