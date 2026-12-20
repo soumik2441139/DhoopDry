@@ -1,0 +1,4 @@
+trial_id,spot_id,sample_id,condition,timestamp,mass_g,dry_mass_g,scale_resolution_g,sun_state,rain,wind_note,notes
+# STATUS: PENDING — No field measurements have been recorded yet.
+# Fill one row per weigh-in (every 30 minutes for >= 2 hours) using ISO-8601 timezone-aware timestamps (e.g. 2026-12-20T11:30:00+05:30).
+# Recommended conditions: direct_sunlight, partial_shade, full_shade, exposed_rooftop_windy, sheltered_balcony.
