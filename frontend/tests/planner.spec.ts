@@ -159,14 +159,17 @@ test("a late AutoShadow response cannot apply after a city change", async ({ pag
 test("scrubbing the hourly suitability leaves the best-window score stable", async ({
   page,
 }) => {
+  const forecast = sample("comparison_success");
+  for (const hour of forecast.weather.hours) hour.wind_speed_mps = 4.200000000000002;
   await page.route("**/compare*", (route) =>
-    route.fulfill({ json: sample("comparison_success") }),
+    route.fulfill({ json: forecast }),
   );
   await action(page).click();
   const hourly = page.getByText(/Hourly drying suitability/);
   await expect(hourly).toContainText("0.75");
   await page.getByRole("slider").press("End");
   await expect(hourly).toContainText("0.85");
+  await expect(page.getByText("4.2 m/s", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("button", { name: /Rooftop · best window/ }),
   ).toContainText("0.80");

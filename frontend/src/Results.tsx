@@ -19,6 +19,7 @@ export const date = (v: string) =>
     timeZoneName: "short",
   });
 const clean = (s: string) => s.replaceAll("_", " ");
+const measurement = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const formatScore = (score: number | null | undefined) => {
   if (score == null) return "Unavailable";
   if (score > 0 && score < 0.005) return "<0.01";
@@ -369,7 +370,7 @@ export function Results({
                   <button
                     key={t}
                     tabIndex={-1}
-                    aria-label={`${date(new Date(t).toISOString())}, ${r == null ? "radiation unavailable" : `${r} watts per square metre`}`}
+                    aria-label={`${date(new Date(t).toISOString())}, ${r == null ? "radiation unavailable" : `${measurement.format(r)} watts per square metre`}`}
                     aria-pressed={i === index}
                     data-radiation={
                       r == null
@@ -411,7 +412,7 @@ export function Results({
                   <Icon size={20} aria-hidden="true" />
                   <span>{name}</span>
                   <strong>
-                    {value == null ? "Unavailable" : value + unit}
+                    {value == null ? "Unavailable" : measurement.format(value) + unit}
                   </strong>
                 </article>
               ))}
@@ -420,7 +421,7 @@ export function Results({
               Forecast rain amount{" "}
               {w?.precipitation_mm == null
                 ? "unavailable"
-                : `${w.precipitation_mm} mm`}
+                : `${measurement.format(w.precipitation_mm)} mm`}
               .
             </p>
             <details className="insight-card">
@@ -453,7 +454,7 @@ export function Results({
                       <Sun size={16} aria-hidden="true" />
                       {label}
                     </dt>
-                    <dd>{value == null ? "Unavailable" : `${value} W/m²`}</dd>
+                    <dd>{value == null ? "Unavailable" : `${measurement.format(value)} W/m²`}</dd>
                   </div>
                 ))}
               </dl>
