@@ -361,20 +361,53 @@ test("manual SkyScan", async ({ page }) => {
   await page.getByText("Apply horizon").click();
   await expect(page.getByText(/Horizon applied/)).toBeVisible();
 });
-test("camera assisted sample requires review and can be discarded", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByText(/SkyScan ·/).click();
-  await page.getByText("Calibrate Rooftop").click();
+async function useCanvasCamera(page: Page) {
   await page.evaluate(() => {
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
       configurable: true,
-      value: async () => new MediaStream(),
+      value: async () => {
+        const canvas = document.createElement("canvas");
+        canvas.getContext("2d")?.fillRect(0, 0, 10, 10);
+        return canvas.captureStream(5);
+      },
     });
     Object.defineProperty(window, "DeviceOrientationEvent", {
       configurable: true,
       value: class extends Event {},
     });
   });
+}
+
+test("a lost SkyScan camera returns to manual entry and can restart", async ({ page }) => {
+  await page.getByText(/SkyScan ·/).click();
+  await page.getByText("Calibrate Rooftop").click();
+  await useCanvasCamera(page);
+  const start = page.getByRole("button", { name: "Camera & compass" });
+  const stop = page.getByRole("button", { name: "Stop preview" });
+  await start.click();
+  await expect(stop).toBeVisible();
+  await page.locator("video").evaluate((video) => {
+    const track = ((video as HTMLVideoElement).srcObject as MediaStream).getVideoTracks()[0];
+    track.stop();
+    track.dispatchEvent(new Event("ended"));
+  });
+  await expect(page.getByText(/Camera stopped/)).toBeVisible();
+  await expect(stop).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Use approximate reading" })).toHaveCount(0);
+  await expect(page.locator("video")).toHaveJSProperty("srcObject", null);
+  await page.getByLabel("Elevation °").fill("10");
+  await page.getByRole("button", { name: "Save direction" }).click();
+  await expect(page.getByText(/Recorded directions: 0°/)).toBeVisible();
+  await start.click();
+  await expect(stop).toBeVisible();
+  await expect(page.getByText(/Recorded directions: 0°/)).toBeVisible();
+});
+
+test("camera assisted sample requires review and can be discarded", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByText(/SkyScan ·/).click();
+  await page.getByText("Calibrate Rooftop").click();
+  await useCanvasCamera(page);
   await page.getByRole("button", { name: "Camera & compass" }).click();
   const capture = page.getByRole("button", { name: "Use approximate reading" });
   await expect(capture).toBeDisabled();
@@ -394,14 +427,14 @@ test("camera assisted sample requires review and can be discarded", async ({ pag
   await expect(page.getByRole("button", { name: "Save direction" })).toBeDisabled();
   await page.getByLabel(/I checked the suggested bearing/).check();
   await page.getByRole("button", { name: "Save direction" }).click();
-  await expect(page.getByText(/Measured directions: 50°/)).toBeVisible();
+  await expect(page.getByText(/Recorded directions: 50°/)).toBeVisible();
   await page.getByRole("button", { name: "Discard 50° measurement" }).click();
-  await expect(page.getByText(/Measured directions: 50°/)).toHaveCount(0);
+  await expect(page.getByText(/Recorded directions: 50°/)).toHaveCount(0);
   await page.getByRole("button", { name: "Undo last measurement change" }).click();
-  await expect(page.getByText(/Measured directions: 50°/)).toBeVisible();
+  await expect(page.getByText(/Recorded directions: 50°/)).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Clear scan" }).click();
-  await expect(page.getByText(/Measured directions: 50°/)).toHaveCount(0);
+  await expect(page.getByText(/Recorded directions: 50°/)).toHaveCount(0);
   await page.route(/\/skyscan\/profile\?preserve_gaps=true$/, (route) => {
     const body = route.request().postDataJSON();
     expect(body.orientation_calibration).toContain("Manual true-north");

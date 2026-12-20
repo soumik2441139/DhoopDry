@@ -119,6 +119,11 @@ test("Shade fallback and SkyScan horizon review preserve raw bearings", async ({
     }),
   );
   let saved = fixture("skyscan_profile");
+  saved.geometry_provenance = {
+    ...saved.geometry_provenance,
+    source: "skyscan",
+    classification: "sensor_estimated",
+  };
   const measured = [
     { azimuth_deg: 0, elevation_deg: 5 },
     { azimuth_deg: 90, elevation_deg: 12 },
@@ -182,14 +187,17 @@ test("Shade fallback and SkyScan horizon review preserve raw bearings", async ({
   }
   await page.getByRole("button", { name: "Apply horizon" }).click();
   await page.getByText("Review rooftop horizon").click();
-  await expect(page.getByText(/3 measured bearings/)).toBeVisible();
+  await expect(page.getByText(/3 recorded bearings/)).toBeVisible();
+  await expect(
+    page.getByText("skyscan · user-supplied horizon estimates"),
+  ).toBeVisible();
   await page.getByLabel("Review bearing").selectOption("90");
   await expect(page.getByText(/Obstruction angle 12°/)).toBeVisible();
   await page.getByText("Review rooftop horizon").scrollIntoViewIfNeeded();
   await screenshot(page, "390-horizon-review-synthetic");
   await page.getByRole("button", { name: "Calibrate Rooftop" }).click();
   await expect(
-    page.getByText(/Measured directions: 0°, 90°, 180°/),
+    page.getByText(/Recorded directions: 0°, 90°, 180°/),
   ).toBeVisible();
   await page.getByRole("button", { name: /0° → 5° · Edit/ }).click();
   await page.getByLabel("Elevation °").fill("8");
@@ -237,7 +245,7 @@ test("clearing and re-entering identical SkyScan readings does not report reuse"
   await apply.click();
   await calibrate.click();
   await expect(
-    page.getByText(/Measured directions: 0°, 90°, 180°/),
+    page.getByText(/Recorded directions: 0°, 90°, 180°/),
   ).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Clear scan" }).click();
